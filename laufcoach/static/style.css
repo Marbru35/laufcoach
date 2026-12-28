@@ -67,9 +67,9 @@
 }
 
 * { box-sizing: border-box; }
-html { background: var(--scene-base); scrollbar-color: var(--axis) transparent; -webkit-text-size-adjust: 100%; }
+html { background: var(--scene-base); scrollbar-color: var(--axis) transparent; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
 body {
-  margin: 0; min-height: 100vh; display: flow-root; color: var(--ink);
+  margin: 0; min-height: 100dvh; display: flow-root; color: var(--ink);
   font: 400 1rem/1.5 "Archivo", system-ui, sans-serif;
 }
 /* Eigene feste Ebene statt background-attachment, das auf iOS ruckelt */
@@ -104,13 +104,12 @@ a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; 
 .icon { width: 1.125rem; height: 1.125rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Rahmen */
-.top, #notice, main { width: min(77.5rem, 100% - 3rem); margin-inline: auto; }
+.top, #notice, main { width: min(77.5rem, 100% - 2 * max(1.5rem, env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px))); margin-inline: auto; }
 .top { position: sticky; top: 0.75rem; z-index: 5; display: flex; align-items: center; gap: 2rem; margin-top: 0.75rem; padding: 0 0.625rem 0 1.375rem; min-height: 3.5rem; border-radius: 18px; }
 .brand { font-weight: 720; font-stretch: 112%; font-size: 1.0625rem; letter-spacing: -0.01em; text-decoration: none; }
 nav { display: flex; gap: 0.125rem; }
 nav a { display: flex; align-items: center; padding: 0.4375rem 0.875rem; border-radius: 11px; text-decoration: none; color: var(--ink-2); transition: background 150ms, color 150ms; }
 nav a .icon { display: none; }
-nav a:hover { color: var(--ink); background: var(--well); }
 nav a[aria-current] { color: var(--ink); font-weight: 620; background: var(--well-strong); }
 .sync { margin-left: auto; display: flex; align-items: center; gap: 0.75rem; color: var(--ink-2); font-size: 0.875rem; }
 .notice { display: flex; flex-wrap: wrap; gap: 0.125rem 0.75rem; padding: 0.875rem 1.375rem 0; }
@@ -132,18 +131,13 @@ main > * { min-width: 0; }
 button {
   font: inherit; font-weight: 600; font-size: 0.9375rem; color: var(--ink); background: var(--well); border: 1px solid transparent;
   border-radius: 11px; padding: 0.4375rem 0.9375rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
-  transition: background 150ms;
+  transition: background 150ms, transform 120ms ease-out;
 }
-button:hover:not(:disabled) { background: var(--well-strong); }
-button:active:not(:disabled) { border-color: var(--axis); }
 button:disabled { opacity: 0.55; cursor: default; }
 button.primary { background: var(--action); color: var(--action-ink); }
-button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--action) 86%, var(--recover)); }
 button.link { background: none; border: 0; padding: 0; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; border-radius: 4px; }
-button.link:hover:not(:disabled) { background: none; text-decoration-thickness: 2px; }
-.segments { display: inline-flex; padding: 3px; gap: 2px; border-radius: 13px; background: var(--well); max-width: 100%; overflow-x: auto; }
+.segments { overscroll-behavior-x: contain; display: inline-flex; padding: 3px; gap: 2px; border-radius: 13px; background: var(--well); max-width: 100%; overflow-x: auto; }
 .segments button { background: none; color: var(--ink-2); font-weight: 500; border-radius: 10px; padding-block: 0.3125rem; white-space: nowrap; }
-.segments button:hover { color: var(--ink); }
 .segments button[aria-pressed="true"] { background: var(--solid); color: var(--ink); font-weight: 620; }
 label { display: block; font-weight: 600; font-size: 0.9375rem; }
 .hint { display: block; font-weight: 400; font-size: 0.875rem; color: var(--ink-2); }
@@ -183,7 +177,6 @@ form .row { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; align-items: c
 /* Laufliste */
 .runs li + li { border-top: 1px solid var(--line); }
 .runs a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 1rem; padding: 0.625rem 0; text-decoration: none; }
-.runs a:hover strong { text-decoration: underline; }
 .runs strong { font-weight: 620; }
 .runs .r { text-align: right; }
 .dot { display: inline-block; width: 0.5625rem; height: 0.5625rem; border-radius: 50%; background: var(--axis); margin-right: 0.5rem; }
@@ -197,14 +190,13 @@ form .row { display: flex; flex-wrap: wrap; gap: 0.75rem 1.25rem; align-items: c
 .week .rest { color: var(--ink-2); font-weight: 400; }
 
 /* Tabellen */
-.scroll { overflow-x: auto; margin-inline: -1.75rem; padding-inline: 1.75rem; }
+.scroll { overflow-x: auto; overscroll-behavior-x: contain; margin-inline: -1.75rem; padding-inline: 1.75rem; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th { text-align: left; font-weight: 500; font-size: 0.875rem; color: var(--ink-2); padding: 0 1.25rem 0.5rem 0; white-space: nowrap; vertical-align: bottom; }
 td { padding: 0.5625rem 1.25rem 0.5625rem 0; border-top: 1px solid var(--line); vertical-align: baseline; }
 .r { text-align: right; } th:last-child, td:last-child { padding-right: 0; }
 td.nowrap { white-space: nowrap; }
-tr.click { cursor: pointer; } tr.click:hover td { background: var(--well); }
-tr.click a { text-decoration: none; font-weight: 620; } tr.click:hover a { text-decoration: underline; }
+tr.click { cursor: pointer; } tr.click a { text-decoration: none; font-weight: 620; }
 summary { cursor: pointer; font-weight: 660; font-size: 1.125rem; border-radius: 6px; }
 summary::marker { color: var(--ink-2); }
 details[open] > summary { margin-bottom: 1.125rem; }
@@ -238,6 +230,43 @@ svg.chart text.strong { fill: var(--ink); font-weight: 660; font-size: 13px; }
 .welcome { margin-top: min(9vh, 5rem); padding: 2.5rem; align-items: center; }
 .skeleton { height: 16rem; }
 
+/* Zeigen mit der Maus. Auf Touchscreens bliebe Hover nach dem Tippen hängen. */
+@media (hover: hover) and (pointer: fine) {
+  nav a:hover { color: var(--ink); background: var(--well); }
+  nav a[aria-current]:hover { background: var(--well-strong); }
+  button:hover:not(:disabled) { background: var(--well-strong); }
+  button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--action) 86%, var(--recover)); }
+  button.link:hover:not(:disabled) { background: none; text-decoration-thickness: 2px; }
+  .segments button:hover { color: var(--ink); }
+  .segments button:not([aria-pressed="true"]):hover:not(:disabled) { background: none; }
+  .segments button[aria-pressed="true"]:hover:not(:disabled) { background: var(--solid); }
+  .runs a:hover strong, tr.click:hover a { text-decoration: underline; }
+  tr.click:hover td { background: var(--well); }
+}
+/* Drücken antwortet sofort, mit jedem Eingabegerät */
+button:active:not(:disabled) { background: var(--well-strong); transform: scale(0.97); }
+button.primary:active:not(:disabled) { background: color-mix(in srgb, var(--action) 80%, var(--recover)); }
+button.link:active:not(:disabled) { background: none; transform: none; opacity: 0.6; }
+.segments button[aria-pressed="true"]:active:not(:disabled) { background: var(--solid); }
+nav a:active { color: var(--ink); background: var(--well-strong); }
+.runs a:active, .run-table tr.click:active, .session-table tr.click:active { background: var(--well); box-shadow: 0 0 0 0.5rem var(--well); border-radius: 2px; }
+.standalone:active { opacity: 0.6; }
+/* Bedienelemente sind kein Text: kein Markieren, kein Warten auf Doppeltippen */
+button, select, summary, nav a, .runs a, tr.click, .standalone { touch-action: manipulation; }
+button, summary, nav a, .runs a, .plot { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+@media (pointer: coarse) {
+  /* Unter 16px vergrößert iOS beim Antippen die ganze Seite */
+  input, select, select.quiet { font-size: 1rem; }
+  button, input, select, select.quiet, summary { min-height: 2.75rem; }
+  summary { padding-block: 0.5rem; }
+  nav a { min-height: 2.75rem; }
+  button.link { min-height: 0; }
+  .segments button { min-height: 2.375rem; }
+  /* Einzeln stehende Links: sichtbar klein, Tippfläche groß */
+  button.link, .standalone { position: relative; }
+  button.link::after, .standalone::after { content: ""; position: absolute; inset: -0.75rem -0.625rem; }
+}
+
 @media (max-width: 64rem) {
   .split, .wide-left, .wide-right, .even { grid-template-columns: minmax(0, 1fr); }
   .split { row-gap: 1.75rem; } .wide-left, .even { row-gap: 1.25rem; }
@@ -247,41 +276,55 @@ svg.chart text.strong { fill: var(--ink); font-weight: 660; font-size: 13px; }
   .top { position: static; margin-top: 0.625rem; min-height: 3.5rem; -webkit-backdrop-filter: none; backdrop-filter: none; }
   /* Navigation wie in einer App: unten, mit dem Daumen erreichbar */
   nav {
-    position: fixed; z-index: 6; inset: auto 0.625rem max(0.625rem, env(safe-area-inset-bottom)); justify-content: space-between; padding: 0.3125rem;
+    position: fixed; z-index: 6; inset: auto 0.625rem max(0.625rem, env(safe-area-inset-bottom, 0px)); justify-content: space-between; padding: 0.3125rem;
     background: var(--glass); border: 1px solid var(--glass-edge); border-radius: 20px; box-shadow: var(--glass-shade);
     -webkit-backdrop-filter: blur(22px) saturate(1.35); backdrop-filter: blur(22px) saturate(1.35);
   }
   nav a { flex: 1; flex-direction: column; gap: 0.125rem; padding: 0.4375rem 0.25rem; font-size: 0.75rem; border-radius: 15px; }
   nav a .icon { display: block; width: 1.375rem; height: 1.375rem; }
   .sync .when-synced { display: none; }
-  main { padding: 0.75rem 0 7rem; gap: 0.75rem; }
+  main { padding: 0.75rem 0 calc(6rem + max(0.625rem, env(safe-area-inset-bottom, 0px))); gap: 0.75rem; }
+  /* In Home Assistant steht der Name schon in dessen Kopfzeile: hier nur Stand und Abruf */
+  .embedded .brand { display: none; }
+  .embedded .sync { flex: 1; margin: 0; justify-content: space-between; }
+  .embedded .sync .when-synced { display: inline; }
+  .embedded .top { padding-left: 1.125rem; }
+  .embedded .top:has(.sync:empty) { display: contents; }
   .notice { padding: 0.625rem 0 0; }
   .pane { padding: 1.25rem 1.125rem; }
   .wide-left, .even { row-gap: 0.75rem; }
   .scroll { margin-inline: -1.125rem; padding-inline: 1.125rem; }
+  th:not(:last-child), td:not(:last-child) { padding-right: 0.75rem; }
   .goal { gap: 0.625rem 1.25rem; } .goal:not(.lesser) dd { font-size: 1.1875rem; }
-  .segments button { padding-inline: 0.5rem; } .bar { gap: 0.5rem; } select.quiet { padding-inline: 0.375rem; font-size: 0.875rem; }
+  .segments button { padding-inline: 0.5rem; } .bar { gap: 0.5rem; } select.quiet { padding-inline: 0.375rem; }
   /* Läufe als Liste: Name und Distanz oben, Datum, Tempo und Puls darunter */
-  .run-table thead, .zone-table thead { position: absolute; clip-path: inset(50%); }
-  .run-table table, .run-table tbody, .zone-table table, .zone-table tbody { display: block; }
-  .run-table tr, .zone-table tr { display: flex; flex-wrap: wrap; gap: 0 1rem; padding: 0.625rem 0; border-top: 1px solid var(--line); }
-  .run-table td { padding: 0; border: 0; font-size: 0.875rem; color: var(--ink-2); }
+  .run-table thead, .zone-table thead, .session-table thead { position: absolute; clip-path: inset(50%); }
+  :is(.run-table, .zone-table, .session-table) :is(table, tbody) { display: block; }
+  :is(.run-table, .zone-table, .session-table) tr { display: flex; flex-wrap: wrap; gap: 0 1rem; padding: 0.625rem 0; border-top: 1px solid var(--line); }
+  .run-table td:nth-child(n) { padding: 0; border: 0; font-size: 0.875rem; color: var(--ink-2); }
   .run-table td:nth-child(2) { order: -2; flex: 1 1 60%; font-size: 1rem; color: var(--ink); overflow-wrap: anywhere; }
   .run-table td:nth-child(4) { order: -1; font-size: 1rem; font-weight: 620; color: var(--ink); }
   .run-table td:nth-child(3) { margin-left: 0; } .run-table td:nth-child(7), .run-table td:nth-child(5) { display: none; }
   .run-table td:nth-child(6) { margin-left: auto; }
-  .zone-table td { padding: 0; border: 0; } .zone-table td:first-child { flex: 1; } .zone-table td:last-child { flex: 1 0 100%; color: var(--ink-2); }
+  .zone-table tr { column-gap: 0.625rem; } .zone-table td:nth-child(n) { padding: 0; border: 0; } .zone-table td:first-child { flex: 1; } .zone-table td:last-child { flex: 1 0 100%; color: var(--ink-2); }
+  .zone-table td.share { flex: 1 0 100%; text-align: left; font-size: 0.875rem; color: var(--ink-2); }
+  .session-table td:nth-child(n) { padding: 0; border: 0; } .session-table td:nth-child(1) { flex: 1 1 60%; } .session-table td:nth-child(2) { font-weight: 620; }
+  .session-table td:nth-child(n + 3) { font-size: 0.875rem; color: var(--ink-2); } .session-table td:nth-child(3) { flex: 1; } .session-table td:last-child { flex: 1 0 100%; }
+  /* Ohne Kopfzeile braucht der Wert seinen Namen */
+  td[data-label]::before { content: attr(data-label) " "; font-size: 0.875rem; color: var(--ink-2); }
+  /* Datum bleibt beim seitlichen Wischen stehen */
+  .day-table .scroll { padding-left: 0; }
+  .day-table :is(th, td):first-child { position: sticky; left: 0; padding-left: 1.125rem; padding-right: 0.75rem; background: var(--solid); }
   .gauges li { grid-template-columns: 6.75rem 4.75rem minmax(0, 1fr); gap: 0 0.75rem; }
   .track { grid-template-columns: minmax(0, 1fr); gap: 0.375rem; }
   .track .label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.75rem; }
   .week { grid-template-columns: minmax(0, 1fr); gap: 0.125rem; }
   .week li { min-height: 0; padding: 0.625rem 0.75rem; display: grid; grid-template-columns: 6.25rem 1fr auto; gap: 0.75rem; align-items: baseline; }
   .week .kind { margin: 0; }
-  td.small { min-width: 15rem; }
-  button, select.quiet { min-height: 2.75rem; } button.link { min-height: 0; }
-  .segments button { min-height: 2.375rem; }
   .welcome { padding: 1.5rem 1.25rem; margin-top: 0; }
 }
+/* Bildschirmtastatur offen: Navigation soll keine Felder verdecken */
+@media (max-width: 46rem) and (max-height: 30rem) { body:has(input:focus) nav { display: none; } }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   nav { background: var(--solid) !important; }
 }

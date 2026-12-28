@@ -2,6 +2,10 @@ import { LABELS, RUN_NAMES, api, clock, dDay, dLong, dShort, dTable, dayNo, h, h
 import { hrPaceChart, runChart, timeline } from "./charts.js";
 
 const main = document.getElementById("main");
+// In Home Assistant läuft die Oberfläche in einem Rahmen mit eigener Kopfzeile
+document.documentElement.classList.toggle("embedded", window.self !== window.top);
+// iOS zeigt :active nur, wenn die Seite auf Berührungen hört
+document.addEventListener("touchstart", () => {}, { passive: true });
 const state = { status: null, days: 90, group: "run", table: false, filter: "all", shown: 40 };
 
 // ------------------------------------------------------------ Kopfzeile
@@ -52,7 +56,7 @@ async function poll() {
   const before = state.status;
   try { state.status = await api("status"); } catch { timer = setTimeout(poll, 5000); return; }
   renderHeader();
-  if (before && before.last_sync !== state.status.last_sync) route();
+  if (before && before.last_sync !== state.status.last_sync) route(true); // neue Daten, ohne nach oben zu springen
   timer = setTimeout(poll, state.status.syncing || !state.status.has_data ? 1200 : 20000);
 }
 
@@ -213,8 +217,8 @@ async function overview() {
     ["sleep_score", "Schlafscore", num], ["stress", "Stress", num], ["bb_high", "Body Battery max.", num], ["weight", "Gewicht", (v) => num(v, 1)], ["vo2max", "VO2max", (v) => num(v, 1)], ["steps", "Schritte", num]];
   const whenNode = h("span", { cls: "when muted" });
   const view = state.table
-    ? table(cols.map(([, name], i) => ({ name, r: i > 0 })), daily.filter((d) => d.d >= from).reverse().map((d) =>
-      h("tr", {}, cols.map(([k, , f], i) => h("td", { cls: i ? "r nowrap" : "nowrap" }, f(k === "km" ? kmOf(d.d, d.d) : d[k]))))))
+    ? h("div", { cls: "day-table" }, table(cols.map(([, name], i) => ({ name, r: i > 0 })), daily.filter((d) => d.d >= from).reverse().map((d) =>
+      h("tr", {}, cols.map(([k, , f], i) => h("td", { cls: i ? "r nowrap" : "nowrap" }, f(k === "km" ? kmOf(d.d, d.d) : d[k])))))))
     : timeline(tracks.filter((t) => t.group === state.group), from, to, whenNode);
 
   const groups = [["run", "Laufen"], ["rest", "Erholung"], ["body", "Körper"]].filter(([g]) => tracks.some((t) => t.group === g));
@@ -227,7 +231,7 @@ async function overview() {
     view,
     h("button", { cls: "link small", onclick: () => { state.table = !state.table; route(true); } }, state.table ? "Als Diagramm anzeigen" : "Als Tabelle anzeigen"));
 
-  const latest = h("section", { cls: "pane glass" }, h("div", { cls: "bar" }, h("h2", {}, "Letzte Läufe"), h("a", { href: "#/laeufe", cls: "small" }, "Alle")),
+  const latest = h("section", { cls: "pane glass" }, h("div", { cls: "bar" }, h("h2", {}, "Letzte Läufe"), h("a", { href: "#/laeufe", cls: "small standalone" }, "Alle")),
     runs.length ? h("ul", { cls: "runs" }, runs.slice(-6).reverse().map((r) => h("li", {}, h("a", { href: `#/lauf/${r.id}` },
       h("strong", {}, dot(r.label), RUN_NAMES[r.label]), h("strong", { cls: "num r" }, `${num(r.distance / 1000, 1)} km`),
       h("span", { cls: "small muted" }, dDay(r.start)), h("span", { cls: "small muted num r" }, `${pace(r.speed)}/km`)))))
@@ -275,7 +279,7 @@ async function coachView() {
 
   const zones = pane("Trainingsbereiche", h("div", { cls: "zone-table" }, table([{ name: "Bereich" }, { name: "Tempo pro km", r: true }, { name: "Puls", r: true }, { name: "Einsatz" }], c.zones.map((z) =>
     h("tr", {}, h("td", { cls: "nowrap" }, h("strong", {}, z.name)), h("td", { cls: "r nowrap" }, `${clock(z.pace_fast)}–${clock(z.pace_slow)}`),
-      h("td", { cls: "r nowrap" }, z.hr_low ? `${z.hr_low}–${z.hr_high}` : "–"), h("td", { cls: "small" }, z.use))))));
+      h("td", { cls: "r nowrap", "data-label": "Puls" }, z.hr_low ? `${z.hr_low}–${z.hr_high}` : "–"), h("td", { cls: "small" }, z.use))))));
 
   const side = h("section", { cls: "pane glass stack" }, h("h2", {}, "Entwicklung"),
     c.insights.length ? h("ul", { cls: "notes" }, c.insights.map((x) => h("li", {}, h("h3", {}, x.title), h("p", { cls: "small muted" }, x.text))))
@@ -284,13 +288,13 @@ async function coachView() {
     h("dl", { cls: "goal lesser" }, c.races.map((r) => h("div", {}, h("dt", {}, r.name), h("dd", {}, clock(r.seconds))))),
     h("p", { cls: "muted small prose" }, "Aus dem 4x4-Tempo berechnet. Der Halbmarathon setzt regelmäßige lange Läufe voraus."));
 
-  const evidence = table([{ name: "Quelle" }, { name: "4x4-Tempo", r: true }, { name: "Anteil", r: true }, { name: "Grundlage" }], i.evidence.map((e) =>
+  const evidence = h("div", { cls: "zone-table" }, table([{ name: "Quelle" }, { name: "4x4-Tempo", r: true }, { name: "Anteil", r: true }, { name: "Grundlage" }], i.evidence.map((e) =>
     h("tr", {}, h("td", { cls: "nowrap" }, h("strong", {}, e.title)), h("td", { cls: "r nowrap" }, `${clock(e.pace)}/km`),
-      h("td", { cls: "r nowrap" }, `${num(e.share * 100)} %`), h("td", { cls: "small" }, e.text))));
+      h("td", { cls: "r nowrap share", "data-label": "Anteil" }, `${num(e.share * 100)} %`), h("td", { cls: "small" }, e.text)))));
   const sessions = i.sessions.length
-    ? table([{ name: "Datum" }, { name: "Tempo", r: true }, { name: "Wiederholungen" }, { name: "Puls am Ende", r: true }, { name: "Bewertung" }], i.sessions.map((x) =>
+    ? h("div", { cls: "session-table" }, table([{ name: "Datum" }, { name: "Tempo", r: true }, { name: "Wiederholungen" }, { name: "Puls am Ende", r: true }, { name: "Bewertung" }], i.sessions.map((x) =>
       h("tr", { cls: "click", onclick: () => { location.hash = `#/lauf/${x.id}`; } }, h("td", { cls: "nowrap" }, h("a", { href: `#/lauf/${x.id}` }, dShort(x.date))), h("td", { cls: "r nowrap" }, clock(x.pace)),
-        h("td", { cls: "nowrap" }, x.reps.map(clock).join("  ")), h("td", { cls: "r nowrap" }, x.hr_share ? `${num(x.hr_share * 100)} %` : "–"), h("td", { cls: "small" }, x.why))))
+        h("td", { cls: "nowrap" }, x.reps.map(clock).join("  ")), h("td", { cls: "r nowrap", "data-label": "Puls am Ende" }, x.hr_share ? `${num(x.hr_share * 100)} %` : "–"), h("td", { cls: "small" }, x.why)))))
     : h("p", { cls: "muted" }, "In den letzten acht Wochen wurde keine 4x4-Einheit erkannt.");
   const how = h("section", { cls: "pane glass" }, h("details", {}, h("summary", {}, "Wie das 4x4-Tempo berechnet wird"),
     evidence, h("p", { cls: "muted small prose after" }, `HFmax ${c.hr_max.value}, ${c.hr_max.source}. `, h("a", { href: "#/einstellungen" }, "Wert ändern"),
@@ -325,7 +329,7 @@ async function runView(id) {
   const fact = (k, v) => h("div", {}, h("dt", {}, k), h("dd", {}, v));
   const iv = r.intervals;
   main.replaceChildren(...[
-    h("section", { cls: "pane glass stack" }, h("p", { cls: "small" }, h("a", { href: "#/laeufe" }, "Zurück zu allen Läufen")), h("div", { cls: "bar" }, h("h1", {}, r.name || "Lauf"), h("span", { cls: "muted" }, `${dLong(r.start)}, ${r.start.slice(11, 16)} Uhr`)),
+    h("section", { cls: "pane glass stack" }, h("p", { cls: "small" }, h("a", { href: "#/laeufe", cls: "standalone" }, "Zurück zu allen Läufen")), h("div", { cls: "bar" }, h("h1", {}, r.name || "Lauf"), h("span", { cls: "muted" }, `${dLong(r.start)}, ${r.start.slice(11, 16)} Uhr`)),
       h("dl", { cls: "goal lesser" }, fact("Distanz", `${num(r.distance / 1000, 2)} km`), fact("Dauer", clock(r.duration)), fact("Tempo", `${pace(r.speed)}/km`), fact("Puls im Schnitt", num(r.avg_hr)),
         fact("Puls maximal", num(r.max_hr)), fact("Höhenmeter", num(r.elevation)), fact("Schrittfrequenz", num(r.cadence)), fact("Belastung", num(r.load))),
       r.stream ? runChart(r.stream) : h("p", { cls: "muted" }, "Für diesen Lauf liegen keine Verlaufsdaten vor. Sie werden für die letzten 6 Monate geladen."),
@@ -356,7 +360,7 @@ function loginForm(done) {
     const button = h("button", { cls: "primary" }, "Code bestätigen");
     box.replaceChildren(h("form", { onsubmit: submit(button, "Prüft …", async (f) => { await api("mfa", "POST", { code: f.get("code") }); done(); }) },
       h("p", {}, "Garmin hat dir einen Sicherheitscode geschickt."),
-      h("label", {}, "Code", h("input", { name: "code", inputmode: "numeric", autocomplete: "one-time-code", pattern: "\\s*[0-9]{4,8}\\s*", required: true, autofocus: true })), error, button));
+      h("label", {}, "Code", h("input", { name: "code", inputmode: "numeric", autocomplete: "one-time-code", pattern: "\\s*[0-9]{4,8}\\s*", required: true, autofocus: true, enterkeyhint: "done" })), error, button));
     box.querySelector("input").focus();
   };
   const button = h("button", { cls: "primary" }, "Mit Garmin verbinden");
@@ -364,8 +368,8 @@ function loginForm(done) {
     const res = await api("login", "POST", { email: f.get("email"), password: f.get("password") });
     if (res.result === "mfa") mfa(); else done();
   }) },
-    h("label", {}, "E-Mail deines Garmin-Kontos", h("input", { name: "email", type: "email", autocomplete: "username", required: true })),
-    h("label", {}, "Passwort", h("input", { name: "password", type: "password", autocomplete: "current-password", required: true })), error, button));
+    h("label", {}, "E-Mail deines Garmin-Kontos", h("input", { name: "email", type: "email", autocomplete: "username", autocapitalize: "none", autocorrect: "off", enterkeyhint: "next", required: true })),
+    h("label", {}, "Passwort", h("input", { name: "password", type: "password", autocomplete: "current-password", enterkeyhint: "go", required: true })), error, button));
   return box;
 }
 
@@ -411,7 +415,7 @@ async function settingsView() {
       note.textContent = "Gespeichert, Empfehlungen sind neu berechnet.";
     } catch (err) { note.textContent = err.message; }
   } },
-    h("label", {}, "Maximale Herzfrequenz", h("span", { cls: "hint" }, auto), h("input", { name: "hr_max", type: "number", min: 120, max: 230, placeholder: "automatisch", value: cfg.hr_max })),
+    h("label", {}, "Maximale Herzfrequenz", h("span", { cls: "hint" }, auto), h("input", { name: "hr_max", type: "number", inputmode: "numeric", enterkeyhint: "done", min: 120, max: 230, placeholder: "automatisch", value: cfg.hr_max })),
     h("label", {}, "Läufe pro Woche", h("select", { name: "runs_per_week" }, h("option", { value: "" }, "Wie in den letzten Wochen"),
       [1, 2, 3, 4, 5, 6].map((n) => h("option", { value: n, selected: cfg.runs_per_week === n }, n)))),
     h("label", {}, "Tag für den langen Lauf", h("select", { name: "long_run_day" }, DAYS.map((d, n) => h("option", { value: n, selected: cfg.long_run_day === n }, d)))),
@@ -427,13 +431,18 @@ async function settingsView() {
 
 // ------------------------------------------------------------ Navigation
 
-let ticket = 0;
+let ticket = 0, listScroll = 0, shownPage = "";
+history.scrollRestoration = "manual";
 async function route(keep = false) {
   const my = ++ticket;
   const [, page, id] = location.hash.split("/");
+  // Aus einem Lauf zurück: an derselben Stelle der Liste weitermachen
+  if (shownPage === "laeufe" && page === "lauf") listScroll = window.scrollY;
+  const target = shownPage === "lauf" && page === "laeufe" ? listScroll : 0;
+  shownPage = page;
   for (const a of document.querySelectorAll("nav a")) {
-    const target = a.getAttribute("href").slice(2);
-    const on = target === (page || "") || (target === "laeufe" && page === "lauf");
+    const tab = a.getAttribute("href").slice(2);
+    const on = tab === (page || "") || (tab === "laeufe" && page === "lauf");
     if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
   const st = state.status;
@@ -445,8 +454,15 @@ async function route(keep = false) {
   } catch (e) {
     if (my === ticket) main.replaceChildren(h("section", { cls: "pane glass stack" }, h("h2", {}, "Das hat nicht geklappt"), h("p", {}, e.message), h("button", { onclick: () => route() }, "Erneut versuchen")));
   }
-  if (my === ticket) { main.classList.remove("stale"); if (!keep) window.scrollTo(0, 0); }
+  if (my === ticket) { main.classList.remove("stale"); if (!keep) window.scrollTo(0, target); }
 }
+// Der aktive Reiter führt nach oben, wie in einer App
+document.querySelector("nav").addEventListener("click", (e) => {
+  const a = e.target.closest("a");
+  if (!a || a.hash !== (location.hash || "#/")) return;
+  e.preventDefault();
+  window.scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+});
 window.addEventListener("hashchange", () => route());
 await poll();
 await route();

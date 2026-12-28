@@ -19,6 +19,12 @@ function column(x, y, w, height, round = true) {
   return `M${x} ${y + height}V${y + r}Q${x} ${y} ${x + r} ${y}H${x + w - r}Q${x + w} ${y} ${x + w} ${y + r}V${y + height}Z`;
 }
 
+/** Maus: beim Verlassen zurücksetzen. Finger: der Wert bleibt nach dem Loslassen stehen, außer es wurde gescrollt. */
+function onLeave(node, reset) {
+  node.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") reset(); });
+  node.addEventListener("pointercancel", reset);
+}
+
 /** Zeichnet neu, sobald sich die Breite ändert. */
 export function responsive(node, draw) {
   let last = 0;
@@ -139,8 +145,8 @@ export function timeline(tracks, from, to, whenNode) {
     show(Math.max(from, Math.min(to, Math.round(scale(PAD.l, width - PAD.r, from - 0.5, to + 0.5)(px)))));
   };
   root.addEventListener("pointermove", move);
-  root.addEventListener("pointerdown", move);
-  root.addEventListener("pointerleave", () => show(null));
+  root.addEventListener("click", move);
+  onLeave(root, () => show(null));
   root.addEventListener("blur", () => show(null));
   root.addEventListener("keydown", (e) => {
     const step = { ArrowLeft: -1, ArrowRight: 1, PageUp: -7, PageDown: 7 }[e.key];
@@ -190,9 +196,9 @@ export function hrPaceChart(model, hrMax, target, hrBand) {
       s("text", { x: tx, y: ty + 16 }, `Puls ${hrBand[0]}–${hrBand[1]}`));
     const ring = s("circle", { r: 6, fill: "none", stroke: "var(--ink)", "stroke-width": 2, visibility: "hidden" });
     svg.append(ring);
-    svg.addEventListener("pointermove", (e) => {
+    const pick = (e) => {
       const b = svg.getBoundingClientRect(), mx = e.clientX - b.left, my = e.clientY - b.top;
-      let best = null, dist = 28 ** 2;
+      let best = null, dist = (matchMedia("(pointer: coarse)").matches ? 44 : 28) ** 2;
       for (const p of pts) {
         const d = (x(p.speed) - mx) ** 2 + (y(p.hr) - my) ** 2;
         if (d < dist) { dist = d; best = p; }
@@ -203,8 +209,10 @@ export function hrPaceChart(model, hrMax, target, hrBand) {
       ring.setAttribute("cx", x(best.speed)); ring.setAttribute("cy", y(best.hr));
       tip.replaceChildren(h("strong", {}, `${clock(1000 / best.speed)}/km, Puls ${Math.round(best.hr)}`), h("div", { cls: "muted" }, `Lauf am ${dShort(best.date)}`));
       tip.style.left = `${Math.min(x(best.speed) + 12, W - 190)}px`; tip.style.top = `${y(best.hr) - 56}px`;
-    });
-    svg.addEventListener("pointerleave", () => { tip.hidden = true; ring.setAttribute("visibility", "hidden"); });
+    };
+    svg.addEventListener("pointermove", pick);
+    svg.addEventListener("click", pick);
+    onLeave(svg, () => { tip.hidden = true; ring.setAttribute("visibility", "hidden"); });
     box.replaceChildren(svg, tip);
   });
 }
@@ -219,7 +227,7 @@ export function runChart(stream, distanceStep = 5) {
   const sorted = [...v].sort((a, b) => a - b);
   const slow = Math.max(1.4, sorted[Math.floor(v.length * 0.02)] * 0.97), fast = sorted[Math.floor(v.length * 0.995)] * 1.03;
   const beats = stream.hr.filter(Boolean);
-  const read = h("p", { cls: "muted" }, "Zeige auf das Diagramm, um Werte abzulesen.");
+  const read = h("p", { cls: "muted" }, matchMedia("(hover: hover)").matches ? "Zeige auf das Diagramm, um Werte abzulesen." : "Tippe ins Diagramm für genaue Werte.");
   const box = h("div", { cls: "plot" });
   responsive(box, (W) => {
     const L = 44, R = 12, h1 = 150, h2 = 130, gap = 34, H = h1 + gap + h2 + 30;
@@ -250,13 +258,15 @@ export function runChart(stream, distanceStep = 5) {
     for (let t = 0; t <= total; t += stepT) svg.append(s("text", { x: x(t), y: H - 6, "text-anchor": "middle" }, `${t / 60} min`));
     const cross = s("line", { cls: "cross", y1: 16, y2: top2 + h2, visibility: "hidden" });
     svg.append(cross);
-    svg.addEventListener("pointermove", (e) => {
+    const readAt = (e) => {
       const i = Math.max(0, Math.min(v.length - 1, Math.round(scale(L, W - R, 0, v.length)(e.clientX - svg.getBoundingClientRect().left))));
       cross.setAttribute("x1", x(i * distanceStep)); cross.setAttribute("x2", x(i * distanceStep)); cross.setAttribute("visibility", "visible");
       read.className = "when";
       read.textContent = `${clock(i * distanceStep)}: ${v[i] > 0.6 ? clock(1000 / v[i]) + "/km" : "Pause"}${stream.hr[i] ? `, Puls ${stream.hr[i]}` : ""}`;
-    });
-    svg.addEventListener("pointerleave", () => cross.setAttribute("visibility", "hidden"));
+    };
+    svg.addEventListener("pointermove", readAt);
+    svg.addEventListener("click", readAt);
+    onLeave(svg, () => cross.setAttribute("visibility", "hidden"));
     box.replaceChildren(svg);
   });
   return h("div", {}, read, box);
