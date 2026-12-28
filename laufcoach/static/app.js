@@ -383,7 +383,7 @@ function welcome() {
   main.replaceChildren(h("section", { cls: "pane glass split welcome" },
     h("div", { cls: "stack" }, h("h1", {}, "Verbinde dein Garmin-Konto"),
       h("p", { cls: "prose" }, "Laufcoach holt Läufe, Puls, Schlaf, HRV und Gewicht aus Garmin Connect und schlägt dir dein nächstes Training vor."),
-      h("p", { cls: "prose muted" }, "Deine Daten bleiben auf diesem Rechner. Das Passwort geht nur an Garmin und wird nicht gespeichert."),
+      h("p", { cls: "prose muted" }, "Deine Daten bleiben auf dem Gerät, auf dem Laufcoach läuft. Das Passwort geht nur an Garmin und wird nicht gespeichert."),
       h("p", {}, start)),
     loginForm(afterLogin)));
 }
@@ -418,7 +418,7 @@ async function settingsView() {
     h("div", { cls: "row" }, h("button", { cls: "primary" }, "Speichern"), note));
   const account = st.logged_in
     ? h("div", { cls: "stack" }, h("p", {}, `Verbunden${st.name ? ` als ${st.name}` : ""}. Neue Daten werden alle 2 Stunden abgerufen, solange Laufcoach läuft.`),
-      h("p", { cls: "muted" }, "Beim Trennen bleiben die geladenen Daten auf diesem Rechner."),
+      h("p", { cls: "muted" }, "Beim Trennen bleiben die geladenen Daten gespeichert."),
       h("button", { onclick: async () => { await api("logout", "POST"); await poll(); route(); } }, "Verbindung trennen"))
     : loginForm(afterLogin);
   main.replaceChildren(h("section", { cls: "pane glass stack" }, h("h1", {}, "Einstellungen"), h("div", { cls: "split" },

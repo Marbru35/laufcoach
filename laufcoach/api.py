@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from garminconnect import GarminConnectAuthenticationError, GarminConnectTooManyRequestsError
 from pydantic import BaseModel, Field
@@ -77,10 +77,34 @@ def run_row(r: dict) -> dict:
     return {k: r[k] for k in keys}
 
 
+class FreshFiles(StaticFiles):
+    """Lässt den Browser nachfragen, ob sich etwas geändert hat, damit nach einem Update nichts Altes bleibt."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+class OnlyFrom:
+    """Lässt nur Verbindungen von einer Adresse zu. Laufcoach selbst hat keine Anmeldung."""
+
+    def __init__(self, app, address: str):
+        self.app, self.address = app, address
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "lifespan" and (scope.get("client") or ("",))[0] != self.address:
+            return await PlainTextResponse("Nur über Home Assistant erreichbar.", 403)(scope, receive, send)
+        await self.app(scope, receive, send)
+
+
 def create_app(start_sync: bool = True) -> FastAPI:
     app = FastAPI(title="Laufcoach", docs_url=None, redoc_url=None, openapi_url=None)
-    # Nur Aufrufe über localhost zulassen, damit fremde Webseiten nicht an die Daten kommen
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
+    if config.PROXY:
+        app.add_middleware(OnlyFrom, address=config.PROXY)
+    else:
+        # Nur Aufrufe über localhost zulassen, damit fremde Webseiten nicht an die Daten kommen
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
     state = State()
     app.state.laufcoach = state
     if start_sync:
@@ -179,5 +203,5 @@ def create_app(start_sync: bool = True) -> FastAPI:
     def index():
         return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
 
-    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    app.mount("/static", FreshFiles(directory=STATIC), name="static")
     return app

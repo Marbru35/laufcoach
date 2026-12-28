@@ -1,3 +1,4 @@
+import re
 from datetime import date, timedelta
 
 import pytest
@@ -8,7 +9,7 @@ from garminconnect import (
     GarminConnectTooManyRequestsError,
 )
 
-from laufcoach import analysis, coach, config, garmin, physiology
+from laufcoach import analysis, api, coach, config, garmin, physiology
 from laufcoach.db import Database
 from laufcoach.demo import DemoGarmin
 from laufcoach.garmin import Service, Sync
@@ -253,7 +254,6 @@ def test_login_stores_token_but_never_the_password(tmp_path, monkeypatch, mfa):
 # --- API ---
 
 def test_api(tmp_path, monkeypatch):
-    from laufcoach import api
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     client = TestClient(api.create_app(start_sync=False))
     assert client.get("/api/status").json()["has_data"] is False
@@ -268,3 +268,21 @@ def test_api(tmp_path, monkeypatch):
     assert client.get("/api/coach").json()["hr_max"]["value"] == 200
     assert client.put("/api/settings", json={"hr_max": 20}).status_code == 422
     assert client.get("/api/overview", headers={"host": "boese.example"}).status_code == 400
+
+
+def test_behind_home_assistant_only_the_proxy_gets_in(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(config, "PROXY", "172.30.32.2")
+    app = api.create_app(start_sync=False)
+    inside = TestClient(app, client=("172.30.32.2", 5000), base_url="http://ha.example")
+    assert inside.get("/api/status").status_code == 200 and inside.get("/").status_code == 200
+    outside = TestClient(app, client=("172.30.33.7", 5000))
+    assert outside.get("/api/status", headers={"x-forwarded-for": "172.30.32.2"}).status_code == 403
+    assert outside.get("/").status_code == 403
+
+
+def test_pages_use_relative_addresses():
+    # Home Assistant liefert die Seite unter einem Unterpfad aus
+    for name in ("index.html", "app.js", "util.js", "charts.js", "style.css"):
+        text = (api.STATIC / name).read_text(encoding="utf-8")
+        assert not re.search(r"""["'`(]/(static|api)/""", text), name

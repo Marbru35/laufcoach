@@ -1,0 +1,14 @@
+# Home-Assistant-Add-on. Bei jeder Änderung die Version erhöhen, sonst zeigt Home Assistant kein Update an.
+name: Laufcoach
+version: "1.0.0"
+slug: laufcoach
+description: Garmin-Daten auswerten und Trainingsvorschläge bekommen
+url: https://github.com/Marbru35/laufcoach
+arch:
+  - aarch64
+  - amd64
+ingress: true
+panel_icon: mdi:run-fast
+panel_title: Laufcoach
+# Anhalten während der Sicherung, damit die Datenbank vollständig ist
+backup: cold

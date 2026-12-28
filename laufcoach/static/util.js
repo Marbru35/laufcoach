@@ -57,7 +57,7 @@ export const RUN_NAMES = { "4x4": "4x4", intervals: "Intervalle", tempo: "Tempol
 export async function api(path, method = "GET", body) {
   let res;
   try {
-    res = await fetch(`/api/${path}`, {
+    res = await fetch(`api/${path}`, {
       method, headers: body ? { "Content-Type": "application/json" } : {}, body: body && JSON.stringify(body),
     });
   } catch {
