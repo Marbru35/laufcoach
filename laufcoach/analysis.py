@@ -233,6 +233,10 @@ def estimate_hr_max(runs, settings, profile, today: date) -> dict | None:
     return {"value": observed, "source": "höchster Puls in deinen Läufen"} if observed else None
 
 
+# Was kürzer ist, zählt nicht als langer Lauf: beide Grenzen müssen erreicht sein.
+LONG_METERS, LONG_SECONDS = 10_000, 3600
+
+
 def label_run(run: dict, runs: list[dict], hr_max: float | None) -> str:
     if run["intervals"]:
         return "4x4" if run["intervals"]["is_4x4"] else "intervals"
@@ -241,7 +245,8 @@ def label_run(run: dict, runs: list[dict], hr_max: float | None) -> str:
         if max([run["avg_hr"] or 0, *sustained]) >= 0.86 * hr_max:
             return "tempo"
     recent = [r["distance"] for r in runs if abs(days_ago(r["start"], date.fromisoformat(run["start"][:10]))) <= 45]
-    if run["duration"] >= 3300 and run["distance"] >= 1.35 * median(recent):
+    # Der Abstand zum Üblichen bleibt klein, sonst gälte ein geplanter 10er neben 8 km langen Intervallen als locker.
+    if run["duration"] >= LONG_SECONDS and run["distance"] >= max(LONG_METERS, 1.15 * median(recent)):
         return "long"
     return "easy"
 

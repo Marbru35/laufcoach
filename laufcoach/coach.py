@@ -2,7 +2,7 @@
 
 from datetime import date, timedelta
 from itertools import combinations, permutations
-from math import exp
+from math import ceil, exp
 from statistics import fmean as mean, median, pstdev
 
 from . import analysis as an
@@ -364,7 +364,10 @@ def plan_week(runs, zones: list[dict], readiness: dict, load: dict, settings: di
     longest = max((r["distance"] / 1000 for r in month), default=8.0)
     # Gewohnte Länge halten, aber nie mehr als gut die Hälfte des Umfangs in einem Lauf
     wish = median(long_runs) * 1.03 if long_runs else longest * 1.1
-    long_km = max(5.0, min(wish, target * (0.55 if easies < 2 else 0.42))) if has_long else 0
+    # Untergrenze: 10 km und eine Stunde, auch am schnellen Ende des lockeren Tempos (auf halbe km aufgerundet)
+    long_min = ceil(max(an.LONG_METERS, an.LONG_SECONDS * 1000 / by_key["easy"]["pace_fast"]) / 500) / 2
+    fitting = min(wish, target * (0.55 if easies < 2 else 0.42))
+    long_km = max(long_min, fitting) if has_long else 0
     easy_km = max(4.0 if target >= 15 else 3.0, min(12.0, (rest - long_km) / easies)) if easies else 0
 
     days = []
@@ -375,6 +378,9 @@ def plan_week(runs, zones: list[dict], readiness: dict, load: dict, settings: di
         done = [r["id"] for r in runs if r["start"][:10] == day.isoformat()] if d == 0 else []
         days.append({"date": day.isoformat(), "weekday": WEEKDAYS[day.weekday()], "workout": workout, "done": bool(done)})
     km = sum(d["workout"]["km"] for d in days if d["workout"])
+    if long_km - fitting >= 1 and km > max(target, stats["usual_km"]) * 1.1:
+        floor = f"{long_min:g}".replace(".", ",")
+        note = f"Mehr Umfang als sonst, weil der lange Lauf mindestens {floor} km hat."
     return {"days": days, "km": km, "usual_km": stats["usual_km"], "runs": count, "note": note}
 
 

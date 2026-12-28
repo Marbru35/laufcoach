@@ -115,6 +115,29 @@ def test_plan_spaces_hard_sessions(demo_db, offset, runs_per_week):
         assert 0 not in hard
 
 
+@pytest.mark.parametrize("km,minutes,label", [(9.9, 65, "easy"), (10.5, 59, "easy"), (10, 60, "long"), (16, 100, "long")])
+def test_long_run_needs_ten_km_and_one_hour(km, minutes, label):
+    def run(distance, duration):
+        return {"start": "2026-12-20 09:00:00", "distance": distance * 1000, "duration": duration * 60, "avg_hr": 140,
+                "intervals": None, "efforts": []}
+    long = run(km, minutes)
+    # 8,4 km sind eine übliche 4x4-Einheit samt Ein- und Auslaufen
+    assert analysis.label_run(long, [run(8.4, 50), run(8.4, 50), run(5, 32), long], 190) == label
+
+
+@pytest.mark.parametrize("share", [0.3, 0.6, 1])
+@pytest.mark.parametrize("runs_per_week", [3, 5])
+def test_planned_long_run_has_ten_km_and_one_hour(demo_db, share, runs_per_week):
+    runs = [{**a, "distance": a["distance"] * share, "duration": a["duration"] * share} for a in demo_db.activities()]
+    c = coach.build(runs, demo_db.details(), demo_db.daily(), {**config.DEFAULT_SETTINGS, "runs_per_week": runs_per_week},
+                    demo_db.get("profile"), TODAY)
+    long = [d["workout"] for d in c["plan"]["days"] if d["workout"] and d["workout"]["kind"] == "long"]
+    assert len(long) == 1
+    assert long[0]["km"] >= 10 and long[0]["km"] * long[0]["steps"][0]["pace"][1] >= 3600
+    if share != 0.6:  # dazwischen hängt es von der Zahl der Läufe ab
+        assert ("mindestens" in c["plan"]["note"]) == (share == 0.3)
+
+
 def test_bad_night_turns_signal_away_from_green(demo_db):
     daily = [dict(d) for d in demo_db.daily()]
     daily[-1].update(rhr=62, hrv=35, sleep_s=4 * 3600, sleep_score=38, readiness=12)
