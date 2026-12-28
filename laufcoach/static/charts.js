@@ -35,6 +35,19 @@ export function responsive(node, draw) {
   return node;
 }
 
+/** Kurve einer Laufbahn um den ersten Bereich. Bahn 1 ist innen und trägt die Farbe der Trainingsart. */
+export function lanes(kind = "hard") {
+  const W = 1400, H = 700, LANE = 14, INNER = 110, COUNT = 5;
+  const right = W - 84 + 2, top = 72; // Innenkante: rechter Rand und Oberkante des Bereichs
+  const at = (n) => {
+    const r = INNER + n * LANE, x = right + n * LANE, y = top - n * LANE;
+    return `M0 ${y}H${x - r}A${r} ${r} 0 0 1 ${x} ${y + r}V${H}`;
+  };
+  return h("div", { cls: `lanes ${kind}`, "aria-hidden": "true" }, s("svg", { width: W, height: H },
+    s("path", { cls: "run", d: at(0.5), style: `stroke-width:${LANE - 5}` }),
+    Array.from({ length: COUNT + 1 }, (_, n) => s("path", { d: at(n) }))));
+}
+
 /** Gestapelte Spuren mit gemeinsamer Zeitskala und gemeinsamem Lesestrich. */
 export function timeline(tracks, from, to, whenNode) {
   const PAD = { l: 42, r: 10 };
@@ -110,7 +123,7 @@ export function timeline(tracks, from, to, whenNode) {
     } else {
       const band = inRange.filter((p) => p.band);
       if (band.length > 1) {
-        svg.append(s("path", { fill: COLOR[t.color], opacity: 0.12, d:
+        svg.append(s("path", { fill: COLOR[t.color], opacity: 0.2, d:
           path(band.map((p) => ({ x: x(p.d), y: y(p.band[1]) }))) +
           path([...band].reverse().map((p) => ({ x: x(p.d), y: y(p.band[0]) }))).replace("M", "L") + "Z" }));
       }
@@ -118,7 +131,7 @@ export function timeline(tracks, from, to, whenNode) {
       const pts = inRange.map((p, i) => ({ x: x(p.d), y: y(p.avg ?? p.v), gap: i && p.d - inRange[i - 1].d > (t.maxGap || 14) }));
       svg.append(s("path", { d: path(pts), fill: "none", stroke: COLOR[t.color], "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
       const end = pts[pts.length - 1];
-      svg.append(s("circle", { cx: end.x, cy: end.y, r: 4, fill: COLOR[t.color], stroke: "var(--ring)", "stroke-width": 2 }));
+      svg.append(s("circle", { cx: end.x, cy: end.y, r: 4, fill: COLOR[t.color], stroke: "var(--under, var(--surface))", "stroke-width": 2 }));
     }
     row.cross = s("line", { cls: "cross", y1: 0, y2: H, visibility: "hidden" });
     svg.append(row.cross);
@@ -191,7 +204,7 @@ export function hrPaceChart(model, hrMax, target, hrBand) {
     // Rechts unter der Linie ist immer Platz: dort liegen keine Punkte
     const tx = Math.min(x(target) + 14, W - 84), ty = y(hrBand[0]) + 14;
     svg.append(
-      s("rect", { x: x(target) - 7, y: y(hrBand[1]), width: 14, height: y(hrBand[0]) - y(hrBand[1]), rx: 4, fill: "var(--train)", stroke: "var(--ring)", "stroke-width": 2 }),
+      s("rect", { x: x(target) - 7, y: y(hrBand[1]), width: 14, height: y(hrBand[0]) - y(hrBand[1]), rx: 4, fill: "var(--train)", stroke: "var(--under, var(--surface))", "stroke-width": 2 }),
       s("text", { cls: "strong", x: tx, y: ty }, `4x4: ${clock(1000 / target)}`),
       s("text", { x: tx, y: ty + 16 }, `Puls ${hrBand[0]}–${hrBand[1]}`));
     const ring = s("circle", { r: 6, fill: "none", stroke: "var(--ink)", "stroke-width": 2, visibility: "hidden" });

@@ -1,5 +1,5 @@
 import { LABELS, RUN_NAMES, api, clock, dDay, dLong, dShort, dTable, dayNo, h, hours, icon, num, pace, paceRange } from "./util.js";
-import { hrPaceChart, runChart, timeline } from "./charts.js";
+import { hrPaceChart, lanes, runChart, timeline } from "./charts.js";
 
 const main = document.getElementById("main");
 // In Home Assistant läuft die Oberfläche in einem Rahmen mit eigener Kopfzeile
@@ -62,7 +62,7 @@ async function poll() {
 
 // ------------------------------------------------------------ Bausteine
 
-const pane = (title, ...body) => h("section", { cls: "pane glass" }, title && h("h2", {}, title), ...body);
+const pane = (title, ...body) => h("section", { cls: "pane" }, title && h("h2", {}, title), ...body);
 const KIND = { "4x4": "hard", intervals: "hard", tempo: "hard", threshold: "hard", long: "long", easy: "easy" };
 const dot = (kind) => h("span", { cls: `dot ${KIND[kind]}`, "aria-hidden": "true" });
 
@@ -142,7 +142,7 @@ async function overview() {
   const runs = data.runs.map((r) => ({ ...r, d: dayNo(r.start) }));
 
   const next = data.next, known = data.readiness.date;
-  const top = h("section", { cls: "pane glass split" },
+  const top = h("section", { cls: "pane hero split" }, lanes(KIND[next?.workout.kind]),
     next ? h("div", { cls: "stack" }, h("h1", {}, `${when(next.date, today)}: ${next.workout.title}`), workoutGoal(next.workout),
       h("p", { cls: "muted prose" }, next.why, " ", h("a", { href: "#/coach" }, "Wochenplan ansehen")))
       : h("div", { cls: "stack" }, h("h1", {}, "Noch keine Empfehlung"), h("p", { cls: "muted prose" }, "Zeichne ein paar Läufe mit Pulsmessung auf, dann schlägt Laufcoach dein nächstes Training vor.")),
@@ -202,7 +202,7 @@ async function overview() {
       } },
     has("vo2max") && { group: "run", name: "VO2max", height: 130, color: "train", points: line("vo2max"), minSpan: 0.6, maxGap: 40, read: reader("vo2max", (v) => num(v, 1), "", 60) },
     { group: "rest", name: "Ruhepuls", color: "recover", dots: true, points: line("rhr", 7), minSpan: 1, read: reader("rhr", (v) => num(v), "") },
-    has("hrv") && { group: "rest", name: "HRV nachts", color: "recover", legend: legend([["color-mix(in srgb, var(--recover) 34%, transparent)", "Normalbereich"]]), dots: true, minSpan: 2,
+    has("hrv") && { group: "rest", name: "HRV nachts", color: "recover", legend: legend([["color-mix(in srgb, var(--recover) 55%, transparent)", "Normalbereich"]]), dots: true, minSpan: 2,
       points: line("hrv", 7).map((p) => { const q = byDay.get(p.d); return { ...p, band: q.hrv_low != null && q.hrv_high != null ? [q.hrv_low, q.hrv_high] : null }; }),
       read: reader("hrv", (v) => num(v), "ms") },
     { group: "rest", name: "Schlaf", type: "bars", color: "recover", points: sleepPoints, height: 116, steps: [1, 2, 4, 8, 10],
@@ -224,14 +224,14 @@ async function overview() {
   const groups = [["run", "Laufen"], ["rest", "Erholung"], ["body", "Körper"]].filter(([g]) => tracks.some((t) => t.group === g));
   const range = h("select", { cls: "quiet", "aria-label": "Zeitraum", onchange: (e) => { state.days = +e.target.value; route(true); } },
     [[30, "30 Tage"], [90, "3 Monate"], [180, "6 Monate"], [365, "1 Jahr"]].map(([n, name]) => h("option", { value: n, selected: state.days === n }, name)));
-  const history = h("section", { cls: "pane glass stack" },
+  const history = h("section", { cls: "pane stack" },
     h("div", { cls: "bar" }, state.table ? h("h2", {}, "Alle Werte") : h("div", { cls: "segments", role: "group", "aria-label": "Bereich" }, groups.map(([g, name]) =>
       h("button", { "aria-pressed": String(state.group === g), onclick: () => { state.group = g; route(true); } }, name))),
     h("div", { cls: "bar" }, whenNode, range)),
     view,
     h("button", { cls: "link small", onclick: () => { state.table = !state.table; route(true); } }, state.table ? "Als Diagramm anzeigen" : "Als Tabelle anzeigen"));
 
-  const latest = h("section", { cls: "pane glass" }, h("div", { cls: "bar" }, h("h2", {}, "Letzte Läufe"), h("a", { href: "#/laeufe", cls: "small standalone" }, "Alle")),
+  const latest = h("section", { cls: "pane" }, h("div", { cls: "bar" }, h("h2", {}, "Letzte Läufe"), h("a", { href: "#/laeufe", cls: "small standalone" }, "Alle")),
     runs.length ? h("ul", { cls: "runs" }, runs.slice(-6).reverse().map((r) => h("li", {}, h("a", { href: `#/lauf/${r.id}` },
       h("strong", {}, dot(r.label), RUN_NAMES[r.label]), h("strong", { cls: "num r" }, `${num(r.distance / 1000, 1)} km`),
       h("span", { cls: "small muted" }, dDay(r.start)), h("span", { cls: "small muted num r" }, `${pace(r.speed)}/km`)))))
@@ -256,7 +256,7 @@ async function coachView() {
   }
   const zone = c.zones.find((z) => z.key === "4x4");
   const hasChart = i.model && i.model.usable;
-  const hero = h("section", { cls: "pane glass split wide-right" },
+  const hero = h("section", { cls: "pane hero split wide-right" }, lanes("hard"),
     h("div", { cls: "stack" }, h("h1", {}, "Dein Tempo für 4x4"),
       h("p", { cls: "pace-big" }, clock(i.pace), h("small", {}, " min/km")),
       h("dl", { cls: "goal lesser" },
@@ -269,7 +269,7 @@ async function coachView() {
       ? h("div", { cls: "after" }, hrPaceChart(i.model, c.hr_max.value, i.speed, [zone.hr_low, zone.hr_high]))
       : h("p", { cls: "muted prose after" }, "Sobald neben lockeren auch schnellere Läufe dabei sind, siehst du hier, wie dein Puls mit dem Tempo steigt.")));
 
-  const plan = h("section", { cls: "pane glass stack" }, h("div", { cls: "bar" }, h("h2", {}, "Nächste 7 Tage"),
+  const plan = h("section", { cls: "pane stack" }, h("div", { cls: "bar" }, h("h2", {}, "Nächste 7 Tage"),
     h("span", { cls: "muted num small" }, `${num(c.plan.km)} km, sonst ${num(c.plan.usual_km)} km pro Woche`)),
     h("ol", { cls: "week" }, c.plan.days.map((d, n) => h("li", { cls: d.workout && "on" },
       h("span", { cls: "muted small" }, n === 0 ? "Heute" : dDay(d.date)),
@@ -281,7 +281,7 @@ async function coachView() {
     h("tr", {}, h("td", { cls: "nowrap" }, h("strong", {}, z.name)), h("td", { cls: "r nowrap" }, `${clock(z.pace_fast)}–${clock(z.pace_slow)}`),
       h("td", { cls: "r nowrap", "data-label": "Puls" }, z.hr_low ? `${z.hr_low}–${z.hr_high}` : "–"), h("td", { cls: "small" }, z.use))))));
 
-  const side = h("section", { cls: "pane glass stack" }, h("h2", {}, "Entwicklung"),
+  const side = h("section", { cls: "pane stack" }, h("h2", {}, "Entwicklung"),
     c.insights.length ? h("ul", { cls: "notes" }, c.insights.map((x) => h("li", {}, h("h3", {}, x.title), h("p", { cls: "small muted" }, x.text))))
       : h("p", { cls: "muted" }, "Trends erscheinen nach einigen Wochen mit Daten."),
     h("h2", { style: "margin-top:1.75rem" }, "Mögliche Wettkampfzeiten"),
@@ -296,7 +296,7 @@ async function coachView() {
       h("tr", { cls: "click", onclick: () => { location.hash = `#/lauf/${x.id}`; } }, h("td", { cls: "nowrap" }, h("a", { href: `#/lauf/${x.id}` }, dShort(x.date))), h("td", { cls: "r nowrap" }, clock(x.pace)),
         h("td", { cls: "nowrap" }, x.reps.map(clock).join("  ")), h("td", { cls: "r nowrap", "data-label": "Puls am Ende" }, x.hr_share ? `${num(x.hr_share * 100)} %` : "–"), h("td", { cls: "small" }, x.why)))))
     : h("p", { cls: "muted" }, "In den letzten acht Wochen wurde keine 4x4-Einheit erkannt.");
-  const how = h("section", { cls: "pane glass" }, h("details", {}, h("summary", {}, "Wie das 4x4-Tempo berechnet wird"),
+  const how = h("section", { cls: "pane" }, h("details", {}, h("summary", {}, "Wie das 4x4-Tempo berechnet wird"),
     evidence, h("p", { cls: "muted small prose after" }, `HFmax ${c.hr_max.value}, ${c.hr_max.source}. `, h("a", { href: "#/einstellungen" }, "Wert ändern"),
       ". Deine letzte 4x4-Einheit begrenzt, wie weit sich das Tempo auf einmal ändert."),
     h("h3", {}, "Deine letzten 4x4-Einheiten"), sessions));
@@ -312,7 +312,7 @@ async function runsView() {
   const kinds = ["all", ...Object.keys(LABELS).filter((k) => runs.some((r) => r.label === k))];
   const list = state.filter === "all" ? runs : runs.filter((r) => r.label === state.filter);
   const open = (id) => { location.hash = `#/lauf/${id}`; };
-  main.replaceChildren(h("section", { cls: "pane glass stack" },
+  main.replaceChildren(h("section", { cls: "pane stack" },
     h("div", { cls: "bar" }, h("h1", {}, "Läufe"), h("div", { cls: "segments", role: "group", "aria-label": "Art des Laufs" }, kinds.map((k) =>
       h("button", { "aria-pressed": String(state.filter === k), onclick: () => { state.filter = k; state.shown = 40; route(true); } }, k === "all" ? "Alle" : LABELS[k])))),
     list.length ? h("div", { cls: "run-table" }, table([{ name: "Datum" }, { name: "Name" }, { name: "Art" }, { name: "Distanz", r: true }, { name: "Dauer", r: true }, { name: "Tempo", r: true }, { name: "Puls", r: true }],
@@ -329,7 +329,7 @@ async function runView(id) {
   const fact = (k, v) => h("div", {}, h("dt", {}, k), h("dd", {}, v));
   const iv = r.intervals;
   main.replaceChildren(...[
-    h("section", { cls: "pane glass stack" }, h("p", { cls: "small" }, h("a", { href: "#/laeufe", cls: "standalone" }, "Zurück zu allen Läufen")), h("div", { cls: "bar" }, h("h1", {}, r.name || "Lauf"), h("span", { cls: "muted" }, `${dLong(r.start)}, ${r.start.slice(11, 16)} Uhr`)),
+    h("section", { cls: "pane hero stack" }, lanes(KIND[r.label]), h("p", { cls: "small" }, h("a", { href: "#/laeufe", cls: "standalone" }, "Zurück zu allen Läufen")), h("div", { cls: "bar" }, h("h1", {}, r.name || "Lauf"), h("span", { cls: "muted" }, `${dLong(r.start)}, ${r.start.slice(11, 16)} Uhr`)),
       h("dl", { cls: "goal lesser" }, fact("Distanz", `${num(r.distance / 1000, 2)} km`), fact("Dauer", clock(r.duration)), fact("Tempo", `${pace(r.speed)}/km`), fact("Puls im Schnitt", num(r.avg_hr)),
         fact("Puls maximal", num(r.max_hr)), fact("Höhenmeter", num(r.elevation)), fact("Schrittfrequenz", num(r.cadence)), fact("Belastung", num(r.load))),
       r.stream ? runChart(r.stream) : h("p", { cls: "muted" }, "Für diesen Lauf liegen keine Verlaufsdaten vor. Sie werden für die letzten 6 Monate geladen."),
@@ -384,7 +384,7 @@ function welcome() {
     start.disabled = true; start.textContent = "Erzeugt Beispieldaten …";
     await api("demo", "POST", { on: true }); await poll(); route();
   } }, "Erst mit Beispieldaten ansehen");
-  main.replaceChildren(h("section", { cls: "pane glass split welcome" },
+  main.replaceChildren(h("section", { cls: "pane hero split welcome" }, lanes("hard"),
     h("div", { cls: "stack" }, h("h1", {}, "Verbinde dein Garmin-Konto"),
       h("p", { cls: "prose" }, "Laufcoach holt Läufe, Puls, Schlaf, HRV und Gewicht aus Garmin Connect und schlägt dir dein nächstes Training vor."),
       h("p", { cls: "prose muted" }, "Deine Daten bleiben auf dem Gerät, auf dem Laufcoach läuft. Das Passwort geht nur an Garmin und wird nicht gespeichert."),
@@ -394,7 +394,7 @@ function welcome() {
 
 function firstSync() {
   const p = state.status.progress;
-  main.replaceChildren(h("section", { cls: "pane glass stack" }, h("h1", {}, "Deine Daten werden geladen"),
+  main.replaceChildren(h("section", { cls: "pane stack" }, h("h1", {}, "Deine Daten werden geladen"),
     h("p", { cls: "prose" }, "Beim ersten Mal holt Laufcoach ein Jahr Gesundheitsdaten und die Details deiner Läufe aus 6 Monaten. Das dauert ein paar Minuten, danach geht es in Sekunden."),
     h("p", { cls: "muted" }, state.status.syncing ? p.text : "Startet …"),
     h("div", { cls: "progress", style: "width:100%;max-width:26rem" }, h("i", { style: `width:${Math.round(p.share * 100)}%` }))));
@@ -425,7 +425,7 @@ async function settingsView() {
       h("p", { cls: "muted" }, "Beim Trennen bleiben die geladenen Daten gespeichert."),
       h("button", { onclick: async () => { await api("logout", "POST"); await poll(); route(); } }, "Verbindung trennen"))
     : loginForm(afterLogin);
-  main.replaceChildren(h("section", { cls: "pane glass stack" }, h("h1", {}, "Einstellungen"), h("div", { cls: "split" },
+  main.replaceChildren(h("section", { cls: "pane stack" }, h("h1", {}, "Einstellungen"), h("div", { cls: "split" },
     h("div", { cls: "stack" }, h("h2", {}, "Training"), form), h("div", { cls: "stack" }, h("h2", {}, "Garmin-Konto"), account))));
 }
 
@@ -447,12 +447,12 @@ async function route(keep = false) {
   }
   const st = state.status;
   if (!st.has_data && page !== "einstellungen") return st.logged_in ? firstSync() : welcome();
-  if (main.childElementCount) main.classList.add("stale"); else main.append(h("div", { cls: "skeleton pane glass" }));
+  if (main.childElementCount) main.classList.add("stale"); else main.append(h("div", { cls: "skeleton pane" }));
   try {
     const views = { coach: coachView, laeufe: runsView, einstellungen: settingsView, lauf: () => runView(id) };
     await (views[page] || overview)();
   } catch (e) {
-    if (my === ticket) main.replaceChildren(h("section", { cls: "pane glass stack" }, h("h2", {}, "Das hat nicht geklappt"), h("p", {}, e.message), h("button", { onclick: () => route() }, "Erneut versuchen")));
+    if (my === ticket) main.replaceChildren(h("section", { cls: "pane stack" }, h("h2", {}, "Das hat nicht geklappt"), h("p", {}, e.message), h("button", { onclick: () => route() }, "Erneut versuchen")));
   }
   if (my === ticket) { main.classList.remove("stale"); if (!keep) window.scrollTo(0, target); }
 }
