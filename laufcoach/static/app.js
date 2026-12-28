@@ -1,8 +1,8 @@
-import { LABELS, api, clock, dLong, dShort, dTable, dayNo, h, hours, icon, num, pace, paceRange } from "./util.js";
+import { LABELS, RUN_NAMES, api, clock, dDay, dLong, dShort, dTable, dayNo, h, hours, icon, num, pace, paceRange } from "./util.js";
 import { hrPaceChart, runChart, timeline } from "./charts.js";
 
 const main = document.getElementById("main");
-const state = { status: null, days: 90, table: false, filter: "all", shown: 40 };
+const state = { status: null, days: 90, group: "run", table: false, filter: "all", shown: 40 };
 
 // ------------------------------------------------------------ Kopfzeile
 
@@ -28,13 +28,13 @@ function renderHeader() {
 
   const items = [];
   if (st.demo) {
-    items.push(h("div", { cls: "notice" }, h("span", {}, "Du siehst erfundene Beispieldaten, nicht deine eigenen."),
-      h("button", { cls: "link", onclick: leaveDemo }, st.logged_in ? "Zurück zu meinen Daten" : "Mit Garmin verbinden")));
+    items.push(h("div", { cls: "notice" }, h("div", {}, h("span", {}, "Du siehst erfundene Beispieldaten, nicht deine eigenen."),
+      h("button", { cls: "link", onclick: leaveDemo }, st.logged_in ? "Zurück zu meinen Daten" : "Mit Garmin verbinden"))));
   } else if (st.error || st.blocked_until) {
-    items.push(h("div", { cls: "notice" }, h("span", {}, ERRORS[st.error || "rate_limit"]),
-      st.error === "login_expired" && h("a", { href: "#/einstellungen" }, "Neu anmelden")));
+    items.push(h("div", { cls: "notice" }, h("div", {}, h("span", {}, ERRORS[st.error || "rate_limit"]),
+      st.error === "login_expired" && h("a", { href: "#/einstellungen" }, "Neu anmelden"))));
   } else if (st.failed_sources.length && st.has_data) {
-    items.push(h("div", { cls: "notice" }, `Beim letzten Abruf fehlten: ${st.failed_sources.join(", ")}. Alles andere ist aktuell.`));
+    items.push(h("div", { cls: "notice" }, h("div", {}, `Beim letzten Abruf fehlten: ${st.failed_sources.join(", ")}. Alles andere ist aktuell.`)));
   }
   notice.replaceChildren(...items);
 }
@@ -58,19 +58,27 @@ async function poll() {
 
 // ------------------------------------------------------------ Bausteine
 
-const panel = (title, ...body) => h("section", { cls: "panel" }, title && h("h2", {}, title), ...body);
-const stateRow = (f) => h("li", { cls: f.state }, icon(f.state), h("span", {}, f.text));
+const pane = (title, ...body) => h("section", { cls: "pane glass" }, title && h("h2", {}, title), ...body);
+const KIND = { "4x4": "hard", intervals: "hard", tempo: "hard", threshold: "hard", long: "long", easy: "easy" };
+const dot = (kind) => h("span", { cls: `dot ${KIND[kind]}`, "aria-hidden": "true" });
 
 function when(iso, today) {
   const n = dayNo(iso) - dayNo(today);
   return n === 0 ? "Heute" : n === 1 ? "Morgen" : dLong(iso);
 }
 
-function workoutSteps(w) {
-  return h("ol", { cls: "steps" }, w.steps.map((st, i) =>
-    h("li", {}, h("span", { cls: w.steps.length === 1 || i === 1 ? "key" : "" }, st.name), h("span", { cls: "num" }, st.amount),
-      h("span", { cls: "num" }, st.pace ? `${paceRange(st.pace)}/km` : ""),
-      h("span", { cls: "num" }, st.hr ? `Puls ${st.hr[0]}–${st.hr[1]}` : ""))));
+// Das Wichtigste groß, Ein- und Auslaufen als Satz
+function workoutGoal(w) {
+  const reps = { "4x4": "4 x 4 min", threshold: "3 x 10 min" }[w.kind];
+  const main = w.steps[reps ? 1 : 0];
+  const rest = reps && `Vorher ${w.steps[0].amount} einlaufen, dazwischen ${w.steps[2].amount} traben, danach ${w.steps[3].amount} auslaufen.`;
+  return [
+    h("dl", { cls: "goal" },
+      h("div", {}, h("dt", {}, reps ? "Umfang" : "Strecke"), h("dd", {}, reps || main.amount)),
+      h("div", {}, h("dt", {}, "Tempo pro km"), h("dd", {}, paceRange(main.pace))),
+      h("div", {}, h("dt", {}, "Puls"), h("dd", {}, `${main.hr[0]}–${main.hr[1]}`))),
+    rest && h("p", {}, rest),
+  ];
 }
 
 const table = (cols, rows) => h("div", { cls: "scroll" }, h("table", {},
@@ -79,11 +87,48 @@ const table = (cols, rows) => h("div", { cls: "scroll" }, h("table", {},
 
 // ------------------------------------------------------------ Übersicht
 
-const HEADLINE = {
-  green: "Du bist bereit für hartes Training",
-  yellow: "Heute lieber locker bleiben",
-  red: "Heute ist Erholung dran",
-};
+const FORM = { green: "Gut erholt", yellow: "Nicht ganz erholt", red: "Erschöpft, heute Pause" };
+
+// "HRV 53 ms, unter deinem Normalbereich" -> Name und Wert stehen schon in der Zeile
+const reason = (text) => { const rest = text.split(", ").slice(1).join(", ").replace(/^Score (\d+)$/, "Schlafscore $1 von 100"); return rest ? rest[0].toUpperCase() + rest.slice(1) : text; };
+
+/** Tagesform: jeder Wert auf einer Skala mit dem eigenen Normalbereich. */
+function gauges(data, daily) {
+  const { factors, date } = data.readiness;
+  const row = daily.find((d) => d.date === date);
+  const past = daily.filter((d) => d.date < date).slice(-42);
+  const usual = (key) => {
+    const v = past.map((d) => d[key]).filter((x) => x != null);
+    if (v.length < 7) return null;
+    const m = v.reduce((a, b) => a + b, 0) / v.length;
+    const sd = Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length);
+    return [m - sd, m + sd];
+  };
+  const state = (key) => factors.find((f) => f.key === key);
+  const items = [];
+  const add = (key, name, value, text, range) => {
+    const f = state(key);
+    if (!f || value == null || !range) return;
+    const span = Math.max(range[1] - range[0], 1e-6), lo = range[0] - span * 1.1, hi = range[1] + span * 1.1;
+    const at = (x) => Math.max(3, Math.min(97, ((x - lo) / (hi - lo)) * 100));
+    items.push(h("li", { cls: f.state }, h("span", {}, name), h("span", { cls: "val num" }, text),
+      h("span", { cls: "scale", role: "img", "aria-label": f.text }, h("i", { style: `left:${at(range[0])}%;right:${100 - at(range[1])}%` }), h("b", { style: `left:${at(value)}%` })),
+      f.state !== "good" && h("span", { cls: "why" }, reason(f.text))));
+  };
+  if (row) {
+    add("hrv", "HRV", row.hrv, `${num(row.hrv)} ms`, row.hrv_low != null && row.hrv_high != null ? [row.hrv_low, row.hrv_high] : usual("hrv"));
+    add("rhr", "Ruhepuls", row.rhr, num(row.rhr), usual("rhr"));
+    add("sleep", "Schlaf", row.sleep_s, hours(row.sleep_s), usual("sleep_s"));
+    add("readiness", "Bereitschaft", row.readiness, `${num(row.readiness)} %`, [50, 100]);
+  }
+  const ratio = data.load.ratio;
+  add("load", "Belastung", ratio, ratio == null ? "" : `${ratio >= 1 ? "+" : "−"}${num(Math.abs(ratio - 1) * 100)} %`, [0.75, 1.35]);
+  const hard = state("hard");
+  return [
+    items.length ? h("ul", { cls: "gauges" }, items) : h("p", { cls: "muted" }, "Synchronisiere deine Uhr mit der Garmin-App, dann erscheinen hier die Werte von heute."),
+    items.length > 0 && h("p", { cls: "key" }, h("i", { "aria-hidden": "true" }), "dein Normalbereich", hard && hard.state !== "good" ? ` · ${hard.text}` : ""),
+  ];
+}
 
 async function overview() {
   const data = await api("overview");
@@ -92,19 +137,12 @@ async function overview() {
   const byDay = new Map(daily.map((d) => [d.d, d]));
   const runs = data.runs.map((r) => ({ ...r, d: dayNo(r.start) }));
 
-  const ready = data.readiness, next = data.next;
-  const known = ready.factors.some((f) => f.key !== "load" && f.key !== "hard");
-  const top = h("div", { cls: "pair" },
-    h("section", { cls: "panel stack" },
-      h("h1", {}, known ? HEADLINE[ready.level] : "Noch keine Werte von heute"),
-      !known && h("p", { cls: "muted" }, "Synchronisiere deine Uhr mit der Garmin-App, dann erscheint hier deine Tagesform."),
-      h("ul", { cls: "factors" }, ready.factors.map(stateRow))),
-    next ? h("section", { cls: "panel workout" },
-      h("div", { cls: "head" }, h("h2", {}, `${when(next.date, today)}: ${next.workout.title}`),
-        h("span", { cls: "muted num" }, `${num(next.workout.km, next.workout.km % 1 ? 1 : 0)} km, etwa ${next.workout.minutes} min`)),
-      workoutSteps(next.workout),
-      h("p", { cls: "muted prose" }, next.why, " ", h("a", { href: "#/coach" }, "Zur Begründung und zum Wochenplan")))
-      : panel("Nächstes Training", h("p", { cls: "muted prose" }, "Für eine Empfehlung fehlen noch Daten. Zeichne ein paar Läufe mit Pulsmessung auf.")));
+  const next = data.next, known = data.readiness.date;
+  const top = h("section", { cls: "pane glass split" },
+    next ? h("div", { cls: "stack" }, h("h1", {}, `${when(next.date, today)}: ${next.workout.title}`), workoutGoal(next.workout),
+      h("p", { cls: "muted prose" }, next.why, " ", h("a", { href: "#/coach" }, "Wochenplan ansehen")))
+      : h("div", { cls: "stack" }, h("h1", {}, "Noch keine Empfehlung"), h("p", { cls: "muted prose" }, "Zeichne ein paar Läufe mit Pulsmessung auf, dann schlägt Laufcoach dein nächstes Training vor.")),
+    h("div", { cls: "stack" }, h("h2", {}, known ? FORM[data.readiness.level] : "Tagesform"), gauges(data, daily)));
 
   // --- Spuren ---
   const has = (k) => daily.some((d) => d[k] != null);
@@ -122,7 +160,8 @@ async function overview() {
   const unit = (text, u) => [text, u && text !== "–" ? h("small", {}, ` ${u}`) : ""];
   const reader = (key, fmt, u, recent = 14) => (d) => {
     const newest = [...daily].reverse().find((q) => q[key] != null && q.d >= to - recent);
-    const row = d == null ? newest : byDay.get(d);
+    // Seltene Werte (VO2max, Gewicht) gelten bis zur nächsten Messung
+    const row = d == null ? newest : recent > 14 ? [...daily].reverse().find((q) => q[key] != null && q.d <= d && q.d >= d - recent) : byDay.get(d);
     const avg = mean(key, from, to);
     return { value: unit(row?.[key] != null ? fmt(row[key]) : "–", u), sub: avg != null ? `Schnitt ${fmt(avg)}` : "" };
   };
@@ -149,23 +188,23 @@ async function overview() {
 
   const legend = (items) => h("div", { cls: "legend" }, items.map(([c, n]) => h("span", {}, h("i", { style: `background:${c}` }), n)));
   const tracks = [
-    { name: weekly ? "Laufkilometer pro Woche" : "Laufkilometer", type: "bars", color: "train", points: kmPoints, height: 96, empty: "Keine Läufe in diesem Zeitraum",
+    { group: "run", name: weekly ? "Kilometer pro Woche" : "Kilometer", type: "bars", color: "train", points: kmPoints, height: 150, empty: "Keine Läufe in diesem Zeitraum",
       read: (d) => {
         if (weekly || d == null) {
           const a = weekStart(d ?? to);
-          return { value: unit(num(kmOf(a, a + 6), 1), "km"), sub: d == null ? "diese Woche" : `Woche ab ${dShort(a)}` };
+          return { value: unit(num(kmOf(a, a + 6), 1), "km"), sub: d == null ? `diese Woche, davor ${num(kmOf(a - 7, a - 1))}` : `Woche ab ${dShort(a)}` };
         }
         return { value: unit(kmOf(d, d) ? num(kmOf(d, d), 1) : "–", "km"), sub: "" };
       } },
-    has("vo2max") && { name: "VO2max", color: "train", points: line("vo2max"), minSpan: 0.6, maxGap: 40, read: reader("vo2max", (v) => num(v, 1), "", 60) },
-    { name: "Ruhepuls", color: "recover", dots: true, points: line("rhr", 7), minSpan: 1, read: reader("rhr", (v) => num(v), "Schläge/min") },
-    has("hrv") && { name: "HRV nachts", color: "recover", legend: legend([["color-mix(in srgb, var(--recover) 25%, var(--surface))", "Dein Normalbereich"]]), dots: true, minSpan: 2,
+    has("vo2max") && { group: "run", name: "VO2max", height: 130, color: "train", points: line("vo2max"), minSpan: 0.6, maxGap: 40, read: reader("vo2max", (v) => num(v, 1), "", 60) },
+    { group: "rest", name: "Ruhepuls", color: "recover", dots: true, points: line("rhr", 7), minSpan: 1, read: reader("rhr", (v) => num(v), "") },
+    has("hrv") && { group: "rest", name: "HRV nachts", color: "recover", legend: legend([["color-mix(in srgb, var(--recover) 34%, transparent)", "Normalbereich"]]), dots: true, minSpan: 2,
       points: line("hrv", 7).map((p) => { const q = byDay.get(p.d); return { ...p, band: q.hrv_low != null && q.hrv_high != null ? [q.hrv_low, q.hrv_high] : null }; }),
       read: reader("hrv", (v) => num(v), "ms") },
-    { name: "Schlaf", type: "bars", color: "recover", points: sleepPoints, height: 100, steps: [1, 2, 4, 8, 10],
+    { group: "rest", name: "Schlaf", type: "bars", color: "recover", points: sleepPoints, height: 116, steps: [1, 2, 4, 8, 10],
       legend: legend([[colors[0], "Tief"], [colors[1], "REM"], [colors[2], "Leicht"]]), read: reader("sleep_s", hours, "min") },
-    has("weight") && { name: "Gewicht", color: "body", points: line("weight"), minSpan: 0.4, maxGap: 45, read: reader("weight", (v) => num(v, 1), "kg", 60) },
-    has("steps") && { name: "Schritte", color: "body", type: "bars", height: 72,
+    has("weight") && { group: "body", name: "Gewicht", height: 150, color: "body", points: line("weight"), minSpan: 0.4, maxGap: 45, read: reader("weight", (v) => num(v, 1), "kg", 60) },
+    has("steps") && { group: "body", name: "Schritte", color: "body", type: "bars", height: 130,
       points: state.days > 120 ? kmPoints.map(({ d }) => ({ d, span: 7, v: mean("steps", d, d + 6) || 0 })) : line("steps"),
       read: reader("steps", (v) => num(v), "", 2) },
   ].filter(Boolean);
@@ -176,86 +215,89 @@ async function overview() {
   const view = state.table
     ? table(cols.map(([, name], i) => ({ name, r: i > 0 })), daily.filter((d) => d.d >= from).reverse().map((d) =>
       h("tr", {}, cols.map(([k, , f], i) => h("td", { cls: i ? "r nowrap" : "nowrap" }, f(k === "km" ? kmOf(d.d, d.d) : d[k]))))))
-    : timeline(tracks, from, to, whenNode);
+    : timeline(tracks.filter((t) => t.group === state.group), from, to, whenNode);
 
-  const range = h("div", { cls: "segments", role: "group", "aria-label": "Zeitraum" }, [[30, "30 Tage"], [90, "3 Monate"], [180, "6 Monate"], [365, "1 Jahr"]].map(([n, name]) =>
-    h("button", { "aria-pressed": String(state.days === n), onclick: () => { state.days = n; route(true); } }, name)));
-  main.replaceChildren(top, h("section", { cls: "panel stack" },
-    h("div", { cls: "filters" }, h("div", { cls: "head" }, h("h2", {}, "Verlauf"), !state.table && whenNode),
-      h("div", { cls: "filters" }, range, h("button", { onclick: () => { state.table = !state.table; route(true); } }, state.table ? "Als Diagramm" : "Als Tabelle"))),
-    view));
+  const groups = [["run", "Laufen"], ["rest", "Erholung"], ["body", "Körper"]].filter(([g]) => tracks.some((t) => t.group === g));
+  const range = h("select", { cls: "quiet", "aria-label": "Zeitraum", onchange: (e) => { state.days = +e.target.value; route(true); } },
+    [[30, "30 Tage"], [90, "3 Monate"], [180, "6 Monate"], [365, "1 Jahr"]].map(([n, name]) => h("option", { value: n, selected: state.days === n }, name)));
+  const history = h("section", { cls: "pane glass stack" },
+    h("div", { cls: "bar" }, state.table ? h("h2", {}, "Alle Werte") : h("div", { cls: "segments", role: "group", "aria-label": "Bereich" }, groups.map(([g, name]) =>
+      h("button", { "aria-pressed": String(state.group === g), onclick: () => { state.group = g; route(true); } }, name))),
+    h("div", { cls: "bar" }, whenNode, range)),
+    view,
+    h("button", { cls: "link small", onclick: () => { state.table = !state.table; route(true); } }, state.table ? "Als Diagramm anzeigen" : "Als Tabelle anzeigen"));
+
+  const latest = h("section", { cls: "pane glass" }, h("div", { cls: "bar" }, h("h2", {}, "Letzte Läufe"), h("a", { href: "#/laeufe", cls: "small" }, "Alle")),
+    runs.length ? h("ul", { cls: "runs" }, runs.slice(-6).reverse().map((r) => h("li", {}, h("a", { href: `#/lauf/${r.id}` },
+      h("strong", {}, dot(r.label), RUN_NAMES[r.label]), h("strong", { cls: "num r" }, `${num(r.distance / 1000, 1)} km`),
+      h("span", { cls: "small muted" }, dDay(r.start)), h("span", { cls: "small muted num r" }, `${pace(r.speed)}/km`)))))
+      : h("p", { cls: "muted" }, "Noch keine Läufe aufgezeichnet."));
+  main.replaceChildren(top, state.table ? history : h("div", { cls: "split wide-left" }, history, latest));
 }
 
 // ------------------------------------------------------------ Coach
 
 const CONFIDENCE = {
-  hoch: "Mehrere Quellen stimmen gut überein.",
-  mittel: "Die Quellen liegen etwas auseinander oder es fehlt eine aktuelle 4x4-Einheit.",
-  niedrig: "Noch wenig passende Daten. Lauf die erste Wiederholung am langsamen Ende.",
+  mittel: "Die Schätzungen liegen etwas auseinander. Nach der nächsten 4x4-Einheit wird der Wert genauer.",
+  niedrig: "Noch grob geschätzt, es fehlen passende Läufe. Beginne am langsamen Ende der Spanne.",
 };
 
 async function coachView() {
   const c = await api("coach");
   const i = c.intervals;
   if (!i) {
-    main.replaceChildren(panel("Noch keine Empfehlung möglich",
-      h("p", { cls: "prose" }, "Dafür braucht Laufcoach entweder einen VO2max-Wert deiner Uhr oder einige Läufe mit Puls und GPS. ",
-        "Zwei bis drei normale Läufe reichen für den Anfang; eine 4x4-Einheit macht die Empfehlung deutlich genauer.")));
+    main.replaceChildren(pane("Noch keine Empfehlung möglich",
+      h("p", { cls: "prose" }, "Laufcoach braucht einen VO2max-Wert deiner Uhr oder einige Läufe mit Puls und GPS. Zwei bis drei normale Läufe reichen für den Anfang.")));
     return;
   }
   const zone = c.zones.find((z) => z.key === "4x4");
-  const hero = h("section", { cls: "panel stack" },
-    h("h1", {}, "Dein Tempo für die nächsten 4x4"),
-    h("p", { cls: "pace-big" }, clock(i.pace), h("small", {}, " min/km")),
-    h("dl", { cls: "facts" },
-      h("div", {}, h("dt", {}, "Spanne"), h("dd", {}, `${clock(i.pace_fast)}–${clock(i.pace_slow)}`)),
-      h("div", {}, h("dt", {}, "Laufband"), h("dd", {}, `${num(i.speed * 3.6, 1)} km/h`)),
-      h("div", {}, h("dt", {}, "Zielpuls"), h("dd", {}, `${zone.hr_low}–${zone.hr_high}`)),
-      h("div", {}, h("dt", {}, "Sicherheit"), h("dd", {}, i.confidence))),
-    h("p", { cls: "prose" }, "4 x 4 Minuten, dazwischen 3 Minuten locker traben. Den Zielpuls erreichst du erst nach etwa zwei Minuten. ",
-      "Lauf die erste Wiederholung deshalb nach Tempo, nicht nach Puls."),
-    h("p", { cls: "muted small prose" }, CONFIDENCE[i.confidence]));
-  const chart = h("section", { cls: "panel" }, h("h2", {}, "Puls und Tempo in deinen Läufen"),
-    i.model && i.model.usable
-      ? [h("p", { cls: "muted small prose" }, "Jeder Punkt ist ein gleichmäßiger 3-Minuten-Abschnitt der letzten 10 Wochen."), hrPaceChart(i.model, c.hr_max.value, i.speed, [zone.hr_low, zone.hr_high])]
-      : h("p", { cls: "muted prose" }, "Für diese Auswertung fehlen Abschnitte mit unterschiedlichem Tempo. Sobald neben lockeren Läufen auch schnellere dabei sind, erscheint hier das Diagramm."));
+  const hasChart = i.model && i.model.usable;
+  const hero = h("section", { cls: "pane glass split wide-right" },
+    h("div", { cls: "stack" }, h("h1", {}, "Dein Tempo für 4x4"),
+      h("p", { cls: "pace-big" }, clock(i.pace), h("small", {}, " min/km")),
+      h("dl", { cls: "goal lesser" },
+        h("div", {}, h("dt", {}, "Spanne"), h("dd", {}, `${clock(i.pace_fast)}–${clock(i.pace_slow)}`)),
+        h("div", {}, h("dt", {}, "Puls"), h("dd", {}, `${zone.hr_low}–${zone.hr_high}`)),
+        h("div", {}, h("dt", {}, "Laufband"), h("dd", {}, `${num(i.speed * 3.6, 1)} km/h`))),
+      h("p", { cls: "prose" }, "4 x 4 Minuten, dazwischen 3 Minuten traben. Der Puls braucht etwa zwei Minuten bis in den Zielbereich, lauf anfangs nach Tempo."),
+      CONFIDENCE[i.confidence] && h("p", { cls: "muted small prose" }, CONFIDENCE[i.confidence])),
+    h("div", {}, h("h2", {}, "Puls und Tempo, letzte 10 Wochen"), hasChart
+      ? h("div", { cls: "after" }, hrPaceChart(i.model, c.hr_max.value, i.speed, [zone.hr_low, zone.hr_high]))
+      : h("p", { cls: "muted prose after" }, "Sobald neben lockeren auch schnellere Läufe dabei sind, siehst du hier, wie dein Puls mit dem Tempo steigt.")));
 
-  const evidence = panel("So kommt das Tempo zustande",
-    table([{ name: "Quelle" }, { name: "4x4-Tempo", r: true }, { name: "Gewicht" }, { name: "Grundlage" }], i.evidence.map((e) =>
-      h("tr", {}, h("td", { cls: "nowrap" }, h("strong", {}, e.title)), h("td", { cls: "r nowrap" }, `${clock(e.pace)}/km`),
-        h("td", {}, h("span", { cls: "weight" }, h("span", {}, h("i", { style: `width:${e.share * 100}%` })), h("span", { cls: "num" }, `${num(e.share * 100)} %`))),
-        h("td", { cls: "small" }, e.text)))),
-    h("p", { cls: "muted small prose after" }, `HFmax ${c.hr_max.value}, ${c.hr_max.source}. Stimmt der Wert nicht, `, h("a", { href: "#/einstellungen" }, "trag ihn selbst ein"),
-      ", er beeinflusst alle Empfehlungen. Deine letzte 4x4-Einheit begrenzt außerdem, wie weit sich das Tempo auf einmal ändert."));
+  const plan = h("section", { cls: "pane glass stack" }, h("div", { cls: "bar" }, h("h2", {}, "Nächste 7 Tage"),
+    h("span", { cls: "muted num small" }, `${num(c.plan.km)} km, sonst ${num(c.plan.usual_km)} km pro Woche`)),
+    h("ol", { cls: "week" }, c.plan.days.map((d, n) => h("li", { cls: d.workout && "on" },
+      h("span", { cls: "muted small" }, n === 0 ? "Heute" : dDay(d.date)),
+      d.workout ? h("span", { cls: "kind" }, dot(d.workout.kind), d.workout.title) : h("span", { cls: "kind rest" }, d.done ? "Gelaufen" : "Pause"),
+      h("span", { cls: "small muted num" }, d.workout ? `${num(d.workout.km, d.workout.km % 1 ? 1 : 0)} km` : "")))),
+    /Leicht/.test(c.plan.note) ? null : h("p", { cls: "muted small prose" }, c.plan.note));
 
-  const past = panel("Deine letzten 4x4-Einheiten", i.sessions.length
-    ? table([{ name: "Datum" }, { name: "Tempo", r: true }, { name: "Wiederholungen" }, { name: "Puls am Ende", r: true }, { name: "Einschätzung" }], i.sessions.map((x) =>
+  const zones = pane("Trainingsbereiche", h("div", { cls: "zone-table" }, table([{ name: "Bereich" }, { name: "Tempo pro km", r: true }, { name: "Puls", r: true }, { name: "Einsatz" }], c.zones.map((z) =>
+    h("tr", {}, h("td", { cls: "nowrap" }, h("strong", {}, z.name)), h("td", { cls: "r nowrap" }, `${clock(z.pace_fast)}–${clock(z.pace_slow)}`),
+      h("td", { cls: "r nowrap" }, z.hr_low ? `${z.hr_low}–${z.hr_high}` : "–"), h("td", { cls: "small" }, z.use))))));
+
+  const side = h("section", { cls: "pane glass stack" }, h("h2", {}, "Entwicklung"),
+    c.insights.length ? h("ul", { cls: "notes" }, c.insights.map((x) => h("li", {}, h("h3", {}, x.title), h("p", { cls: "small muted" }, x.text))))
+      : h("p", { cls: "muted" }, "Trends erscheinen nach einigen Wochen mit Daten."),
+    h("h2", { style: "margin-top:1.75rem" }, "Mögliche Wettkampfzeiten"),
+    h("dl", { cls: "goal lesser" }, c.races.map((r) => h("div", {}, h("dt", {}, r.name), h("dd", {}, clock(r.seconds))))),
+    h("p", { cls: "muted small prose" }, "Aus dem 4x4-Tempo berechnet. Der Halbmarathon setzt regelmäßige lange Läufe voraus."));
+
+  const evidence = table([{ name: "Quelle" }, { name: "4x4-Tempo", r: true }, { name: "Anteil", r: true }, { name: "Grundlage" }], i.evidence.map((e) =>
+    h("tr", {}, h("td", { cls: "nowrap" }, h("strong", {}, e.title)), h("td", { cls: "r nowrap" }, `${clock(e.pace)}/km`),
+      h("td", { cls: "r nowrap" }, `${num(e.share * 100)} %`), h("td", { cls: "small" }, e.text))));
+  const sessions = i.sessions.length
+    ? table([{ name: "Datum" }, { name: "Tempo", r: true }, { name: "Wiederholungen" }, { name: "Puls am Ende", r: true }, { name: "Bewertung" }], i.sessions.map((x) =>
       h("tr", { cls: "click", onclick: () => { location.hash = `#/lauf/${x.id}`; } }, h("td", { cls: "nowrap" }, h("a", { href: `#/lauf/${x.id}` }, dShort(x.date))), h("td", { cls: "r nowrap" }, clock(x.pace)),
         h("td", { cls: "nowrap" }, x.reps.map(clock).join("  ")), h("td", { cls: "r nowrap" }, x.hr_share ? `${num(x.hr_share * 100)} %` : "–"), h("td", { cls: "small" }, x.why))))
-    : h("p", { cls: "muted prose" }, "In den letzten acht Wochen wurde keine 4x4-Einheit erkannt. Nach der ersten passt sich das Tempo an deinen Puls und dein Durchhalten an."));
+    : h("p", { cls: "muted" }, "In den letzten acht Wochen wurde keine 4x4-Einheit erkannt.");
+  const how = h("section", { cls: "pane glass" }, h("details", {}, h("summary", {}, "Wie das 4x4-Tempo berechnet wird"),
+    evidence, h("p", { cls: "muted small prose after" }, `HFmax ${c.hr_max.value}, ${c.hr_max.source}. `, h("a", { href: "#/einstellungen" }, "Wert ändern"),
+      ". Deine letzte 4x4-Einheit begrenzt, wie weit sich das Tempo auf einmal ändert."),
+    h("h3", {}, "Deine letzten 4x4-Einheiten"), sessions));
 
-  const kindClass = { "4x4": "hard", threshold: "hard", long: "long", easy: "easy" };
-  const plan = h("section", { cls: "panel" }, h("div", { cls: "head" }, h("h2", {}, "Vorschlag für die nächsten 7 Tage"),
-    h("span", { cls: "muted num" }, `${num(c.plan.km)} km, zuletzt ${num(c.plan.usual_km)} km pro Woche`)),
-    h("ol", { cls: "week" }, c.plan.days.map((d, n) => h("li", {},
-      h("span", { cls: "muted small" }, n === 0 ? "Heute" : `${d.weekday.slice(0, 2)}, ${dShort(d.date)}`),
-      d.workout ? h("span", { cls: "kind" }, h("span", { cls: `dot ${kindClass[d.workout.kind]}`, "aria-hidden": "true" }), d.workout.title)
-        : h("span", { cls: "kind rest" }, d.done ? "Schon gelaufen" : "Pause"),
-      h("span", { cls: "small muted num" }, d.workout ? `${num(d.workout.km, d.workout.km % 1 ? 1 : 0)} km` : "")))),
-    h("p", { cls: "muted small prose after" }, `${c.plan.note} Der Plan passt sich täglich an deine Werte an.`));
-
-  const zones = panel("Deine Trainingsbereiche", table([{ name: "Bereich" }, { name: "Tempo pro km", r: true }, { name: "Puls", r: true }, { name: "Wofür" }], c.zones.map((z) =>
-    h("tr", {}, h("td", { cls: "nowrap" }, h("strong", {}, z.name)), h("td", { cls: "r nowrap" }, `${clock(z.pace_fast)}–${clock(z.pace_slow)}`),
-      h("td", { cls: "r nowrap" }, z.hr_low ? `${z.hr_low}–${z.hr_high}` : "–"), h("td", { cls: "small" }, z.use)))));
-
-  const side = h("section", { cls: "panel stack" }, h("h2", {}, "Was auffällt"),
-    c.insights.length ? h("ul", { cls: "insights" }, c.insights.map((x) => h("li", { cls: x.state }, icon(x.state), h("div", {}, h("h3", {}, x.title), h("p", { cls: "small" }, x.text)))))
-      : h("p", { cls: "muted" }, "Noch nichts Auffälliges. Trends erscheinen nach einigen Wochen mit Daten."),
-    h("h2", { style: "margin-top:1.5rem" }, "Mögliche Wettkampfzeiten"),
-    h("dl", { cls: "facts" }, c.races.map((r) => h("div", {}, h("dt", {}, r.name), h("dd", {}, clock(r.seconds))))),
-    h("p", { cls: "muted small prose" }, "Rechnerisch aus deinem 4x4-Tempo. Für den Halbmarathon gilt das nur mit genug langen Läufen."));
-
-  main.replaceChildren(h("div", { cls: "pair" }, hero, chart), plan, evidence, past, h("div", { cls: "pair" }, side, zones));
+  main.replaceChildren(hero, plan, h("div", { cls: "split even" }, zones, side), how);
 }
 
 // ------------------------------------------------------------ Läufe
@@ -266,14 +308,14 @@ async function runsView() {
   const kinds = ["all", ...Object.keys(LABELS).filter((k) => runs.some((r) => r.label === k))];
   const list = state.filter === "all" ? runs : runs.filter((r) => r.label === state.filter);
   const open = (id) => { location.hash = `#/lauf/${id}`; };
-  main.replaceChildren(h("section", { cls: "panel stack" },
-    h("div", { cls: "filters" }, h("h1", {}, "Läufe"), h("div", { cls: "segments", role: "group", "aria-label": "Art des Laufs" }, kinds.map((k) =>
+  main.replaceChildren(h("section", { cls: "pane glass stack" },
+    h("div", { cls: "bar" }, h("h1", {}, "Läufe"), h("div", { cls: "segments", role: "group", "aria-label": "Art des Laufs" }, kinds.map((k) =>
       h("button", { "aria-pressed": String(state.filter === k), onclick: () => { state.filter = k; state.shown = 40; route(true); } }, k === "all" ? "Alle" : LABELS[k])))),
-    list.length ? table([{ name: "Datum" }, { name: "Name" }, { name: "Art" }, { name: "Distanz", r: true }, { name: "Dauer", r: true }, { name: "Tempo", r: true }, { name: "Puls", r: true }, { name: "Höhenmeter", r: true }, { name: "Belastung", r: true }],
+    list.length ? h("div", { cls: "run-table" }, table([{ name: "Datum" }, { name: "Name" }, { name: "Art" }, { name: "Distanz", r: true }, { name: "Dauer", r: true }, { name: "Tempo", r: true }, { name: "Puls", r: true }],
       list.slice(0, state.shown).map((r) => h("tr", { cls: "click", onclick: () => open(r.id) },
-        h("td", { cls: "nowrap" }, dTable(r.start)), h("td", {}, h("a", { href: `#/lauf/${r.id}` }, r.name || "Lauf")), h("td", {}, LABELS[r.label]),
+        h("td", { cls: "nowrap" }, dTable(r.start)), h("td", {}, h("a", { href: `#/lauf/${r.id}` }, r.name || "Lauf")), h("td", { cls: "nowrap" }, dot(r.label), LABELS[r.label]),
         h("td", { cls: "r nowrap" }, `${num(r.distance / 1000, 2)} km`), h("td", { cls: "r" }, clock(r.duration)), h("td", { cls: "r nowrap" }, `${pace(r.speed)}/km`),
-        h("td", { cls: "r" }, num(r.avg_hr)), h("td", { cls: "r" }, num(r.elevation)), h("td", { cls: "r" }, num(r.load)))))
+        h("td", { cls: "r" }, num(r.avg_hr))))))
       : h("p", { cls: "muted empty" }, "Noch keine Läufe. Sobald deine Uhr einen Lauf mit Garmin Connect synchronisiert, erscheint er hier."),
     list.length > state.shown && h("button", { onclick: () => { state.shown += 60; route(true); } }, `Weitere anzeigen (${list.length - state.shown})`)));
 }
@@ -282,17 +324,17 @@ async function runView(id) {
   const r = await api(`runs/${encodeURIComponent(id)}`);
   const fact = (k, v) => h("div", {}, h("dt", {}, k), h("dd", {}, v));
   const iv = r.intervals;
-  main.replaceChildren(
-    h("p", {}, h("a", { href: "#/laeufe" }, "Alle Läufe")),
-    h("section", { cls: "panel stack" }, h("div", { cls: "head" }, h("h1", {}, r.name || "Lauf"), h("span", { cls: "muted" }, `${dLong(r.start)}, ${r.start.slice(11, 16)} Uhr`)),
-      h("dl", { cls: "facts" }, fact("Distanz", `${num(r.distance / 1000, 2)} km`), fact("Dauer", clock(r.duration)), fact("Tempo", `${pace(r.speed)}/km`), fact("Puls im Schnitt", num(r.avg_hr)),
-        fact("Puls maximal", num(r.max_hr)), fact("Höhenmeter", num(r.elevation)), fact("Schrittfrequenz", num(r.cadence)), fact("Art", LABELS[r.label])),
+  main.replaceChildren(...[
+    h("section", { cls: "pane glass stack" }, h("p", { cls: "small" }, h("a", { href: "#/laeufe" }, "Zurück zu allen Läufen")), h("div", { cls: "bar" }, h("h1", {}, r.name || "Lauf"), h("span", { cls: "muted" }, `${dLong(r.start)}, ${r.start.slice(11, 16)} Uhr`)),
+      h("dl", { cls: "goal lesser" }, fact("Distanz", `${num(r.distance / 1000, 2)} km`), fact("Dauer", clock(r.duration)), fact("Tempo", `${pace(r.speed)}/km`), fact("Puls im Schnitt", num(r.avg_hr)),
+        fact("Puls maximal", num(r.max_hr)), fact("Höhenmeter", num(r.elevation)), fact("Schrittfrequenz", num(r.cadence)), fact("Belastung", num(r.load))),
       r.stream ? runChart(r.stream) : h("p", { cls: "muted" }, "Für diesen Lauf liegen keine Verlaufsdaten vor. Sie werden für die letzten 6 Monate geladen."),
       !r.reliable && h("p", { cls: "muted small" }, "Auf dem Laufband schätzt die Uhr das Tempo. Dieser Lauf zählt deshalb nicht für die Tempo-Empfehlung.")),
-    iv && panel(`${iv.is_4x4 ? "4x4" : "Intervalle"}: ${iv.reps.length} Wiederholungen`, table([{ name: "Nr." }, { name: "Dauer", r: true }, { name: "Tempo", r: true }, { name: "Puls im Schnitt", r: true }, { name: "Puls am Ende", r: true }],
+    iv && pane(`${iv.is_4x4 ? "4x4" : "Intervalle"}: ${iv.reps.length} Wiederholungen`, table([{ name: "Nr." }, { name: "Dauer", r: true }, { name: "Tempo", r: true }, { name: "Puls", r: true }, { name: "am Ende", r: true }],
       iv.reps.map((x, n) => h("tr", {}, h("td", {}, n + 1), h("td", { cls: "r" }, clock(x.seconds)), h("td", { cls: "r" }, `${pace(x.speed)}/km`), h("td", { cls: "r" }, num(x.hr)), h("td", { cls: "r" }, num(x.hr_peak)))))),
-    r.laps.length > 1 && panel("Runden", table([{ name: "Nr." }, { name: "Distanz", r: true }, { name: "Dauer", r: true }, { name: "Tempo", r: true }, { name: "Puls", r: true }],
-      r.laps.map((x, n) => h("tr", {}, h("td", {}, n + 1), h("td", { cls: "r" }, `${num(x.distance / 1000, 2)} km`), h("td", { cls: "r" }, clock(x.duration)), h("td", { cls: "r" }, `${pace(x.distance / x.duration)}/km`), h("td", { cls: "r" }, num(x.avg_hr)))))));
+    r.laps.length > 1 && pane("Runden", table([{ name: "Nr." }, { name: "Distanz", r: true }, { name: "Dauer", r: true }, { name: "Tempo", r: true }, { name: "Puls", r: true }],
+      r.laps.map((x, n) => h("tr", {}, h("td", {}, n + 1), h("td", { cls: "r" }, `${num(x.distance / 1000, 2)} km`), h("td", { cls: "r" }, clock(x.duration)), h("td", { cls: "r" }, `${pace(x.distance / x.duration)}/km`), h("td", { cls: "r" }, num(x.avg_hr)))))),
+  ].filter(Boolean));
 }
 
 // ------------------------------------------------------------ Anmeldung & Einstellungen
@@ -338,18 +380,17 @@ function welcome() {
     start.disabled = true; start.textContent = "Erzeugt Beispieldaten …";
     await api("demo", "POST", { on: true }); await poll(); route();
   } }, "Erst mit Beispieldaten ansehen");
-  const point = (t) => h("li", { cls: "good" }, icon("good"), h("span", {}, t));
-  main.replaceChildren(h("div", { cls: "welcome" },
+  main.replaceChildren(h("section", { cls: "pane glass split welcome" },
     h("div", { cls: "stack" }, h("h1", {}, "Verbinde dein Garmin-Konto"),
-      h("p", { cls: "prose" }, "Laufcoach holt deine Läufe, Puls, Schlaf, HRV und Gewicht automatisch aus Garmin Connect und leitet daraus dein nächstes Training ab."),
-      h("ul", {}, point("Alle Daten bleiben auf diesem Rechner."), point("Dein Passwort geht nur an Garmin und wird nicht gespeichert."), point("Laufcoach liest nur und ändert nichts in deinem Konto.")),
+      h("p", { cls: "prose" }, "Laufcoach holt Läufe, Puls, Schlaf, HRV und Gewicht aus Garmin Connect und schlägt dir dein nächstes Training vor."),
+      h("p", { cls: "prose muted" }, "Deine Daten bleiben auf diesem Rechner. Das Passwort geht nur an Garmin und wird nicht gespeichert."),
       h("p", {}, start)),
-    h("section", { cls: "panel" }, loginForm(afterLogin))));
+    loginForm(afterLogin)));
 }
 
 function firstSync() {
   const p = state.status.progress;
-  main.replaceChildren(h("section", { cls: "panel stack" }, h("h1", {}, "Deine Daten werden geladen"),
+  main.replaceChildren(h("section", { cls: "pane glass stack" }, h("h1", {}, "Deine Daten werden geladen"),
     h("p", { cls: "prose" }, "Beim ersten Mal holt Laufcoach ein Jahr Gesundheitsdaten und die Details deiner Läufe aus 6 Monaten. Das dauert ein paar Minuten, danach geht es in Sekunden."),
     h("p", { cls: "muted" }, state.status.syncing ? p.text : "Startet …"),
     h("div", { cls: "progress", style: "width:100%;max-width:26rem" }, h("i", { style: `width:${Math.round(p.share * 100)}%` }))));
@@ -380,7 +421,8 @@ async function settingsView() {
       h("p", { cls: "muted" }, "Beim Trennen bleiben die geladenen Daten auf diesem Rechner."),
       h("button", { onclick: async () => { await api("logout", "POST"); await poll(); route(); } }, "Verbindung trennen"))
     : loginForm(afterLogin);
-  main.replaceChildren(h("h1", {}, "Einstellungen"), h("div", { cls: "pair" }, panel("Garmin-Konto", account), panel("Training", form)));
+  main.replaceChildren(h("section", { cls: "pane glass stack" }, h("h1", {}, "Einstellungen"), h("div", { cls: "split" },
+    h("div", { cls: "stack" }, h("h2", {}, "Training"), form), h("div", { cls: "stack" }, h("h2", {}, "Garmin-Konto"), account))));
 }
 
 // ------------------------------------------------------------ Navigation
@@ -396,12 +438,12 @@ async function route(keep = false) {
   }
   const st = state.status;
   if (!st.has_data && page !== "einstellungen") return st.logged_in ? firstSync() : welcome();
-  if (main.childElementCount) main.classList.add("stale"); else main.append(h("div", { cls: "skeleton" }));
+  if (main.childElementCount) main.classList.add("stale"); else main.append(h("div", { cls: "skeleton pane glass" }));
   try {
     const views = { coach: coachView, laeufe: runsView, einstellungen: settingsView, lauf: () => runView(id) };
     await (views[page] || overview)();
   } catch (e) {
-    if (my === ticket) main.replaceChildren(h("section", { cls: "panel stack" }, h("h2", {}, "Das hat nicht geklappt"), h("p", {}, e.message), h("button", { onclick: () => route() }, "Erneut versuchen")));
+    if (my === ticket) main.replaceChildren(h("section", { cls: "pane glass stack" }, h("h2", {}, "Das hat nicht geklappt"), h("p", {}, e.message), h("button", { onclick: () => route() }, "Erneut versuchen")));
   }
   if (my === ticket) { main.classList.remove("stale"); if (!keep) window.scrollTo(0, 0); }
 }

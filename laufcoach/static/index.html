@@ -2,23 +2,25 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Laufcoach</title>
-<meta name="theme-color" content="#f4f6f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#101416" media="(prefers-color-scheme: dark)">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23c94f12'/%3E%3Cpath d='M5 21h4V11h4v10h3V11h4v10h3V11h4' fill='none' stroke='white' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="preload" href="/static/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<meta name="theme-color" content="#c9d3da" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#241f2a" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231d5fb8'/%3E%3Cpath d='M3 32L14 9M12.500 32L16 9M22 32L18 9M31 30L20 9' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preload" href="/static/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/static/bg-day.webp" as="image" media="(prefers-color-scheme: light)">
+<link rel="preload" href="/static/bg-night.webp" as="image" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <a class="skip" href="#main">Zum Inhalt</a>
-<header class="top">
+<header class="top glass">
   <a class="brand" href="#/">Laufcoach</a>
   <nav aria-label="Hauptbereiche">
-    <a href="#/">Übersicht</a>
-    <a href="#/coach">Coach</a>
-    <a href="#/laeufe">Läufe</a>
-    <a href="#/einstellungen">Einstellungen</a>
+    <a href="#/"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9.500L10 3.500l7 6V16.500H12.500V12h-5v4.500H3z"/></svg>Übersicht</a>
+    <a href="#/coach"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="11.500" r="6"/><path d="M10 8v3.500l2.200 1.500M8 2.500h4M10 2.500v3"/></svg>Coach</a>
+    <a href="#/laeufe"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5h10M7 10h10M7 15h10M3 5h.1M3 10h.1M3 15h.1"/></svg>Läufe</a>
+    <a href="#/einstellungen"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></svg>Einstellungen</a>
   </nav>
   <div id="sync" class="sync" role="status"></div>
 </header>

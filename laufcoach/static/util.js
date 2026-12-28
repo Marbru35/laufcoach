@@ -16,14 +16,10 @@ function fill(node, props, children) {
 }
 
 const PATHS = {
-  good: "M4 10.5l4 4 8-9",
-  warn: "M10 3L1.8 17h16.4L10 3zM10 8v4M10 14.5v.1",
-  bad: "M10 2.5a7.5 7.5 0 100 15 7.5 7.5 0 000-15zM7.2 7.2l5.6 5.6M12.8 7.2l-5.6 5.6",
   sync: "M16.5 8A7 7 0 004 6.5L2.5 8M2.5 4v4h4M3.5 12A7 7 0 0016 13.500L17.500 12M17.500 16v-4h-4",
 };
 export const icon = (name) =>
-  s("svg", { cls: "icon", viewBox: "0 0 20 20", fill: "none", stroke: "currentColor", "stroke-width": 1.8,
-    "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }, s("path", { d: PATHS[name] }));
+  s("svg", { cls: "icon", viewBox: "0 0 20 20", "aria-hidden": "true" }, s("path", { d: PATHS[name] }));
 
 export const num = (x, digits = 0) =>
   x == null ? "–" : x.toLocaleString("de-DE", { minimumFractionDigits: digits, maximumFractionDigits: digits });
@@ -50,10 +46,13 @@ const dateFmt = (opts) => {
 };
 export const dShort = dateFmt({ day: "numeric", month: "short" });
 export const dLong = dateFmt({ weekday: "long", day: "numeric", month: "long" });
+export const dDay = dateFmt({ weekday: "short", day: "numeric", month: "short" });
 export const dTable = dateFmt({ weekday: "short", day: "2-digit", month: "2-digit", year: "2-digit" });
 export const dMonth = dateFmt({ month: "short" });
 
 export const LABELS = { "4x4": "4x4", intervals: "Intervalle", tempo: "Tempo", long: "Lang", easy: "Locker" };
+
+export const RUN_NAMES = { "4x4": "4x4", intervals: "Intervalle", tempo: "Tempolauf", long: "Langer Lauf", easy: "Lockerer Lauf" };
 
 export async function api(path, method = "GET", body) {
   let res;

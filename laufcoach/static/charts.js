@@ -31,7 +31,7 @@ export function responsive(node, draw) {
 
 /** Gestapelte Spuren mit gemeinsamer Zeitskala und gemeinsamem Lesestrich. */
 export function timeline(tracks, from, to, whenNode) {
-  const PAD = { l: 38, r: 10 };
+  const PAD = { l: 42, r: 10 };
   const rows = [];
   const root = h("div", { cls: "timeline", tabindex: 0, role: "group",
     "aria-label": "Verlauf aller Werte. Mit den Pfeiltasten Tag für Tag ablesen, Werte auch als Tabelle verfügbar." });
@@ -67,7 +67,7 @@ export function timeline(tracks, from, to, whenNode) {
   }
 
   function drawTrack(row) {
-    const { t } = row, H = t.height || 84, top = 8, bottom = H - 4;
+    const { t } = row, H = t.height || 110, top = 8, bottom = H - 4;
     const svg = s("svg", { cls: "chart", height: H, "aria-hidden": "true" });
     const inRange = t.points.filter((p) => p.d >= from && p.d <= to);
     if (!inRange.length) {
@@ -112,7 +112,7 @@ export function timeline(tracks, from, to, whenNode) {
       const pts = inRange.map((p, i) => ({ x: x(p.d), y: y(p.avg ?? p.v), gap: i && p.d - inRange[i - 1].d > (t.maxGap || 14) }));
       svg.append(s("path", { d: path(pts), fill: "none", stroke: COLOR[t.color], "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
       const end = pts[pts.length - 1];
-      svg.append(s("circle", { cx: end.x, cy: end.y, r: 4, fill: COLOR[t.color], stroke: "var(--surface)", "stroke-width": 2 }));
+      svg.append(s("circle", { cx: end.x, cy: end.y, r: 4, fill: COLOR[t.color], stroke: "var(--ring)", "stroke-width": 2 }));
     }
     row.cross = s("line", { cls: "cross", y1: 0, y2: H, visibility: "hidden" });
     svg.append(row.cross);
@@ -121,7 +121,7 @@ export function timeline(tracks, from, to, whenNode) {
 
   function show(d) {
     current = d;
-    whenNode.textContent = d == null ? "Aktuell" : dShort(d) + (d === to ? " (heute)" : "");
+    whenNode.textContent = d == null ? "" : d === to ? "Heute" : dShort(d);
     for (const { t, value, sub, cross } of rows) {
       const r = t.read(d);
       value.replaceChildren(...[r.value].flat());
@@ -185,7 +185,7 @@ export function hrPaceChart(model, hrMax, target, hrBand) {
     // Rechts unter der Linie ist immer Platz: dort liegen keine Punkte
     const tx = Math.min(x(target) + 14, W - 84), ty = y(hrBand[0]) + 14;
     svg.append(
-      s("rect", { x: x(target) - 7, y: y(hrBand[1]), width: 14, height: y(hrBand[0]) - y(hrBand[1]), rx: 4, fill: "var(--train)", stroke: "var(--surface)", "stroke-width": 2 }),
+      s("rect", { x: x(target) - 7, y: y(hrBand[1]), width: 14, height: y(hrBand[0]) - y(hrBand[1]), rx: 4, fill: "var(--train)", stroke: "var(--ring)", "stroke-width": 2 }),
       s("text", { cls: "strong", x: tx, y: ty }, `4x4: ${clock(1000 / target)}`),
       s("text", { x: tx, y: ty + 16 }, `Puls ${hrBand[0]}–${hrBand[1]}`));
     const ring = s("circle", { r: 6, fill: "none", stroke: "var(--ink)", "stroke-width": 2, visibility: "hidden" });
@@ -219,7 +219,7 @@ export function runChart(stream, distanceStep = 5) {
   const sorted = [...v].sort((a, b) => a - b);
   const slow = Math.max(1.4, sorted[Math.floor(v.length * 0.02)] * 0.97), fast = sorted[Math.floor(v.length * 0.995)] * 1.03;
   const beats = stream.hr.filter(Boolean);
-  const read = h("p", { cls: "muted" }, "Fahre über das Diagramm, um Werte abzulesen.");
+  const read = h("p", { cls: "muted" }, "Zeige auf das Diagramm, um Werte abzulesen.");
   const box = h("div", { cls: "plot" });
   responsive(box, (W) => {
     const L = 44, R = 12, h1 = 150, h2 = 130, gap = 34, H = h1 + gap + h2 + 30;
