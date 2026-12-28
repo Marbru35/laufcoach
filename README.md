@@ -24,23 +24,19 @@ Als App (früher „Add-on“) läuft Laufcoach dauerhaft neben Home Assistant u
 Seitenleiste, auch in der Home-Assistant-App am Handy und unterwegs. Voraussetzung ist Home Assistant OS
 auf einem 64-Bit-System, zum Beispiel einem Raspberry Pi 4.
 
-1. In Home Assistant die App **Samba share** installieren, Benutzername und Passwort festlegen, starten.
-2. Am Rechner die Netzwerkfreigabe öffnen (Windows: `\\homeassistant.local`, macOS: im Finder `Cmd+K`,
-   `smb://homeassistant.local`). Im Ordner `local_apps` (ältere Versionen: `addons`) einen Ordner
-   `laufcoach` anlegen.
-3. Diese vier Dinge aus dem Projektordner hineinkopieren: `laufcoach` (Ordner), `config.yaml`, `Dockerfile`,
-   `requirements.txt`.
-4. In Home Assistant den App-Store öffnen, oben rechts im Menü **Nach Updates suchen**. Unter
-   **Lokale Apps** erscheint Laufcoach: installieren (dauert einige Minuten), starten und
+1. In Home Assistant den App-Store öffnen, oben rechts im Menü **Repositorys** wählen und
+   `https://github.com/Marbru35/laufcoach` hinzufügen.
+2. Laufcoach erscheint im App-Store: installieren (dauert einige Minuten), starten und
    **In Seitenleiste anzeigen** einschalten.
-5. Laufcoach öffnen und mit Garmin anmelden. Die Daten werden neu geladen.
+3. Laufcoach öffnen und mit Garmin anmelden. Die Daten werden neu geladen.
 
 Laufcoach hat keine eigene Anmeldung und nimmt deshalb nur Verbindungen von Home Assistant an. In der
 Seitenleiste sehen es nur Administratoren. Datenbank und Garmin-Token sind Teil der
 Home-Assistant-Sicherungen.
 
-**Aktualisieren:** die vier Dinge erneut kopieren, dann im App-Store nach Updates suchen. Wurde die `version`
-in `config.yaml` nicht erhöht, stattdessen auf der Seite von Laufcoach **Neu bauen** wählen.
+**Aktualisieren:** Home Assistant sucht regelmäßig nach neuen Versionen und zeigt sie als Update an. Sofort
+geht es im App-Store über **Nach Updates suchen**. Ein Update erscheint nur, wenn die `version` in
+`config.yaml` erhöht wurde.
 
 ## So entsteht das 4x4-Tempo
 
