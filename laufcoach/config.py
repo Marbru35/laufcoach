@@ -1,0 +1,19 @@
+"""Pfade und Standardwerte. Alle Daten bleiben im Ordner ``data`` neben der App."""
+
+import os
+from pathlib import Path
+
+DATA_DIR = Path(os.getenv("LAUFCOACH_DATA", Path(__file__).resolve().parent.parent / "data"))
+TOKEN_DIR = DATA_DIR / "garmin-token"
+PORT = int(os.getenv("LAUFCOACH_PORT", "8765"))
+
+DAILY_HISTORY_DAYS = 365    # Gesundheitsdaten beim ersten Abruf
+STREAM_HISTORY_DAYS = 180   # Sekundendaten (Puls/Tempo) der Läufe
+SYNC_INTERVAL_HOURS = 2
+RATE_LIMIT_PAUSE_HOURS = 6  # Pause, wenn Garmin "zu viele Anfragen" meldet
+
+DEFAULT_SETTINGS = {
+    "hr_max": None,          # None = automatisch
+    "runs_per_week": None,   # None = aus den letzten Wochen
+    "long_run_day": 6,       # 0 = Montag … 6 = Sonntag
+}
