@@ -2,8 +2,10 @@
 
 Schwarz wie eine Laufbahn bei Nacht, Weiß wie ihre Linien. Immer dunkel, unabhängig vom System.
 
-- **Motiv:** Um den ersten Bereich von Übersicht, Coach, einzelnem Lauf und Anmeldung zieht sich die Kurve einer Laufbahn (`lanes()` in `charts.js`). Bahn 1 trägt die Farbe der Trainingsart. Das Motiv kommt nur dort vor, sonst bleibt alles ruhig.
-- **Flächen:** Grund ist echtes Schwarz. Der erste Bereich steht ohne Fläche darauf, alle anderen auf `--surface`. Unschärfe nur bei der Navigation, unter der Inhalt durchläuft.
+- **Motiv:** Eine beleuchtete Laufbahn liegt hinter der ganzen Seite und läuft in Kurven von Seite zu Seite (`track()` in `charts.js`). Bahn 1 trägt die Farbe der Trainingsart aus `data-kind` im ersten Bereich, ohne Training ist sie weiß. Text ohne Glas steht im Innenfeld, die Bahn quert erst darunter.
+- **Glas:** Klasse `.glass`, dunkel getönt mit heller Kante von links oben. Es streut das Licht der Bahn dahinter, zwischen den Flächen bleibt sie scharf. Nie Glas auf Glas: Knöpfe und Felder darin sind nur heller getönt. Lange Listen und Tabellen haben keine Unschärfe, damit es am Handy flüssig bleibt. Nebentext hat auch an der hellsten Stelle mindestens 4,5:1 Kontrast. Bei reduzierter Transparenz oder erhöhtem Kontrast werden die Flächen deckend.
+- **Erster Bereich:** das Wichtigste (`.bare`) direkt auf Schwarz, Messwerte daneben oder darunter auf Glas.
+- **Falle:** Keine Deckkraft auf Elternteilen von `.glass`, sonst verliert es seinen Hintergrund.
 - **Schrift:** Archivo (variabel, OFL). Wichtige Zahlen breiter geschnitten, Tabellen mit gleich breiten Ziffern.
 - **Farben tragen Bedeutung:** Orange = hartes Training, Blau = lang und Erholung, Grün = locker und Körper. Status (gut, Warnung, schlecht) hat zusätzlich eine eigene Form. Text steht nie in Diagrammfarbe.
 - **Übersicht:** oben nächstes Training und Tagesform, darunter ein Themenbereich zur Zeit (Laufen, Erholung, Körper) und die letzten Läufe. Begründungen erscheinen nur bei auffälligen Werten.

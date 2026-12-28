@@ -35,17 +35,52 @@ export function responsive(node, draw) {
   return node;
 }
 
-/** Kurve einer Laufbahn um den ersten Bereich. Bahn 1 ist innen und trägt die Farbe der Trainingsart. */
-export function lanes(kind = "hard") {
-  const W = 1400, H = 700, LANE = 14, INNER = 110, COUNT = 5;
-  const right = W - 84 + 2, top = 72; // Innenkante: rechter Rand und Oberkante des Bereichs
-  const at = (n) => {
-    const r = INNER + n * LANE, x = right + n * LANE, y = top - n * LANE;
-    return `M0 ${y}H${x - r}A${r} ${r} 0 0 1 ${x} ${y + r}V${H}`;
+/**
+ * Laufbahn hinter der ganzen Seite: oben um das Innenfeld, danach in Kurven von Seite zu Seite.
+ * Bahn 1 leuchtet in der Farbe der Trainingsart (`data-kind` im ersten Bereich), das Glas darüber streut ihr Licht.
+ */
+export function track(node, main) {
+  const LANE = 14, COUNT = 5, IN = 110, OUT = 180;
+  let seen = "";
+  const draw = () => {
+    const hero = main.querySelector("[data-kind]"), bare = hero?.querySelector(".bare");
+    node.className = hero?.dataset.kind || "";
+    const box = main.getBoundingClientRect(), W = document.documentElement.clientWidth, H = Math.ceil(box.bottom + window.scrollY);
+    const top = Math.round((main.firstElementChild || main).getBoundingClientRect().top + window.scrollY) - (hero ? 0 : 8);
+    // Die erste Querung bleibt unter dem Text, der ohne Glas auf Schwarz steht
+    const free = bare ? Math.round(bare.getBoundingClientRect().bottom + window.scrollY) + 48 : top + 260;
+    const key = [W, H, top, free].join();
+    if (key === seen || !box.width) return;
+    seen = key;
+    const R = box.right + 2, L = Math.max(8, box.left - 40), STEP = W < 736 ? 460 : 620;
+    // d = Abstand von der Innenkante. In Rechtskurven liegt er außen, in Linkskurven innen.
+    const at = (d) => {
+      const a = IN + d, b = OUT - d;
+      let p = `M0 ${top - d}H${R - IN}A${a} ${a} 0 0 1 ${R + d} ${top + IN}`;
+      for (let y = Math.max(free, top + 2 * IN); ; y += 2 * STEP) {
+        p += `V${y - IN}A${a} ${a} 0 0 1 ${R - IN} ${y + d}H${L + OUT}A${b} ${b} 0 0 0 ${L + d} ${y + OUT}`;
+        if (y + OUT > H) return p;
+        p += `V${y + STEP - OUT}A${b} ${b} 0 0 0 ${L + OUT} ${y + STEP - d}H${R - IN}A${a} ${a} 0 0 1 ${R + d} ${y + STEP + IN}`;
+        if (y + STEP + IN > H) return p;
+      }
+    };
+    const lit = at(LANE / 2);
+    node.replaceChildren(s("svg", { width: W, height: H },
+      s("defs", {},
+        s("linearGradient", { id: "fade-in" }, s("stop", { offset: 0.26, "stop-color": "#000" }), s("stop", { offset: 0.62, "stop-color": "#fff" })),
+        s("mask", { id: "start", maskUnits: "userSpaceOnUse", x: 0, y: 0, width: W, height: H },
+          s("rect", { width: W, height: top + 60, fill: "url(#fade-in)" }), s("rect", { y: top + 60, width: W, height: H, fill: "#fff" }))),
+      s("g", { mask: "url(#start)" },
+        // Streulicht aus vielen dünnen Lagen: weicher Verlauf ohne Filter, der bei langen Seiten Speicher frisst
+        Array.from({ length: 16 }, (_, n) => s("path", { cls: "spill", d: lit, style: `stroke-width:${12 + 0.55 * n * n}` })),
+        s("path", { cls: "run", d: lit, style: `stroke-width:${LANE - 5}` }),
+        Array.from({ length: COUNT + 1 }, (_, n) => s("path", { d: at(n * LANE) })))));
   };
-  return h("div", { cls: `lanes ${kind}`, "aria-hidden": "true" }, s("svg", { width: W, height: H },
-    s("path", { cls: "run", d: at(0.5), style: `stroke-width:${LANE - 5}` }),
-    Array.from({ length: COUNT + 1 }, (_, n) => s("path", { d: at(n) }))));
+  let frame = 0;
+  const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(draw); };
+  new ResizeObserver(later).observe(main);
+  new MutationObserver(later).observe(main, { childList: true });
+  window.addEventListener("resize", later);
 }
 
 /** Gestapelte Spuren mit gemeinsamer Zeitskala und gemeinsamem Lesestrich. */
