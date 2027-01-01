@@ -133,9 +133,33 @@ def test_planned_long_run_has_ten_km_and_one_hour(demo_db, share, runs_per_week)
                     demo_db.get("profile"), TODAY)
     long = [d["workout"] for d in c["plan"]["days"] if d["workout"] and d["workout"]["kind"] == "long"]
     assert len(long) == 1
-    assert long[0]["km"] >= 10 and long[0]["km"] * long[0]["steps"][0]["pace"][1] >= 3600
+    assert long[0]["km"] > 10 and long[0]["km"] * long[0]["steps"][0]["pace"][1] >= 3600
     if share != 0.6:  # dazwischen hängt es von der Zahl der Läufe ab
-        assert ("mindestens" in c["plan"]["note"]) == (share == 0.3)
+        assert ("langen Lauf" in c["plan"]["note"]) == (share == 0.3)
+
+
+@pytest.mark.parametrize("offset", range(0, 21, 2))
+def test_three_runs_are_4x4_long_and_easy_with_rest_between(demo_db, offset):
+    today = TODAY - timedelta(offset)
+    until = today.isoformat() + " 99"
+    c = coach.build([a for a in demo_db.activities() if a["start"] < until], demo_db.details(),
+                    [d for d in demo_db.daily() if d["date"] <= today.isoformat()], config.DEFAULT_SETTINGS, demo_db.get("profile"), today)
+    plan = {i: d["workout"] for i, d in enumerate(c["plan"]["days"]) if d["workout"]}
+    assert sorted(w["kind"] for w in plan.values()) == ["4x4", "easy", "long"]
+    assert all(b - a >= 2 for a, b in zip(list(plan), list(plan)[1:]))
+    for w in plan.values():
+        assert w["tips"] and w["aim"]
+        if "profile" in w:
+            assert sum(minutes for _, minutes in w["profile"]) == w["minutes"]
+
+
+def test_long_run_far_beyond_recent_distance_carries_a_warning(demo_db):
+    def tips(share):
+        runs = [{**a, "distance": a["distance"] * share, "duration": a["duration"] * share} for a in demo_db.activities()]
+        c = coach.build(runs, demo_db.details(), demo_db.daily(), config.DEFAULT_SETTINGS, demo_db.get("profile"), TODAY)
+        return next(d["workout"]["tips"] for d in c["plan"]["days"] if d["workout"] and d["workout"]["kind"] == "long")
+    assert "Weiter als zuletzt" in tips(0.5)[0]
+    assert "Weiter als zuletzt" not in tips(1)[0]
 
 
 def test_bad_night_turns_signal_away_from_green(demo_db):

@@ -173,6 +173,7 @@ def create_app(start_sync: bool = True) -> FastAPI:
             "daily": db.daily((date.today() - timedelta(config.DAILY_HISTORY_DAYS)).isoformat()),
             "runs": [run_row(r) for r in c["runs"]],
             "readiness": c["readiness"], "next": c["next"], "load": c["load"],
+            "upcoming": [d for d in c["plan"]["days"] if d["workout"]] if c["plan"] else [],
         }
 
     @app.get("/api/coach")

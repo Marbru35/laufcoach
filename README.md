@@ -55,6 +55,21 @@ oberen Rand, wird es nicht schneller.
 Tagesform und Wochenplan nutzen Ruhepuls, HRV, Schlaf, Trainingsbereitschaft, Belastung der letzten
 7 gegen 28 Tage und den Abstand zur letzten harten Einheit. Die Regeln stehen in `laufcoach/coach.py`.
 
+## So entsteht die Woche
+
+Standard sind drei Läufe mit mindestens einem Ruhetag dazwischen, die Anzahl lässt sich einstellen:
+
+| Lauf | Wozu | Regel |
+| --- | --- | --- |
+| 4x4 | VO2max | Mindestens 2 Tage Abstand zur letzten harten Einheit |
+| Langer Lauf | Ausdauerbasis | Über 10 km und mindestens 1 Stunde, sonst höchstens 10 % weiter als der längste Lauf der letzten 30 Tage |
+| Lockerer Lauf | Umfang ohne Ermüdung | Füllt den restlichen Umfang |
+
+Grundlagen: [Helgerud u. a. 2007](https://pubmed.ncbi.nlm.nih.gov/17414804/) (4x4 steigert die VO2max stärker als
+ruhiges Laufen), [Muñoz u. a. 2014](https://pubmed.ncbi.nlm.nih.gov/23752040/) (überwiegend locker, wenig hart) und
+[Frandsen u. a. 2025](https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110) (mehr Verletzungen, wenn ein Lauf den längsten
+der letzten 30 Tage um über 10 % übertrifft).
+
 ## Gut zu wissen
 
 - Garmin hat für Privatpersonen keine offizielle Schnittstelle. Laufcoach nutzt die Bibliothek

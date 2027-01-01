@@ -16,6 +16,7 @@ function fill(node, props, children) {
 }
 
 const PATHS = {
+  chevron: "M7.500 4.500L13 10l-5.500 5.500",
   sync: "M16.5 8A7 7 0 004 6.5L2.5 8M2.5 4v4h4M3.5 12A7 7 0 0016 13.500L17.500 12M17.500 16v-4h-4",
 };
 export const icon = (name) =>
@@ -46,6 +47,8 @@ const dateFmt = (opts) => {
 };
 export const dShort = dateFmt({ day: "numeric", month: "short" });
 export const dLong = dateFmt({ weekday: "long", day: "numeric", month: "long" });
+export const dWeek = dateFmt({ weekday: "long" });
+export const dWd = dateFmt({ weekday: "short" });
 export const dDay = dateFmt({ weekday: "short", day: "numeric", month: "short" });
 export const dTable = dateFmt({ weekday: "short", day: "2-digit", month: "2-digit", year: "2-digit" });
 export const dMonth = dateFmt({ month: "short" });

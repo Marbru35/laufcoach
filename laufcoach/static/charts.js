@@ -206,6 +206,29 @@ export function timeline(tracks, from, to, whenNode) {
   return root;
 }
 
+/**
+ * Sieben Tage als Säulen mit dem Wert darüber. Antippen wählt einen Tag.
+ * days: { label, name, v, text, parts: [{ v, color }] }, goal: Ziellinie in derselben Einheit wie v
+ */
+export function weekBars(days, selected, goal, pick) {
+  const top = Math.max(goal || 0, ...days.map((d) => d.v || 0)) || 1;
+  const buttons = days.map((d, i) => h("button", { "aria-pressed": String(i === selected), "aria-label": `${d.name}: ${d.v ? d.text : "keine Werte"}`, disabled: !d.v, onclick: () => {
+    buttons.forEach((b, n) => b.setAttribute("aria-pressed", String(n === i)));
+    pick(i);
+  } },
+    h("span", { cls: "amount" }, d.v ? d.text : "–"),
+    h("span", { cls: "column" }, d.v && d.parts.filter((p) => p.v).map((p) => h("i", { style: `height:calc(var(--h) * ${(p.v / top).toFixed(4)});background:${p.color}` }))),
+    h("span", { cls: "day" }, d.label)));
+  return h("div", { cls: "days" }, goal && h("span", { cls: "goal-line", "aria-hidden": "true", style: `--at:${(goal / top).toFixed(4)}` }), buttons);
+}
+
+/** Ablauf einer Einheit: Breite = Dauer, Höhe = Anstrengung. */
+export function profile(parts) {
+  const size = { hard: 100, easy: 42, rest: 24 };
+  return h("div", { cls: "profile", "aria-hidden": "true" }, parts.map(([kind, minutes]) =>
+    h("span", { style: `flex-grow:${minutes}` }, h("i", { cls: kind, style: `height:${size[kind]}%` }), h("small", {}, kind === "rest" ? "" : minutes))));
+}
+
 /** Puls gegen Tempo mit Trendlinie bis HFmax; zeigt, woher das 4x4-Tempo kommt. */
 export function hrPaceChart(model, hrMax, target, hrBand) {
   const box = h("div", { cls: "plot" });
@@ -275,7 +298,7 @@ export function runChart(stream, distanceStep = 5) {
   const sorted = [...v].sort((a, b) => a - b);
   const slow = Math.max(1.4, sorted[Math.floor(v.length * 0.02)] * 0.97), fast = sorted[Math.floor(v.length * 0.995)] * 1.03;
   const beats = stream.hr.filter(Boolean);
-  const read = h("p", { cls: "muted" }, matchMedia("(hover: hover)").matches ? "Zeige auf das Diagramm, um Werte abzulesen." : "Tippe ins Diagramm für genaue Werte.");
+  const read = h("p", { cls: "muted" }, matchMedia("(hover: hover)").matches ? "Für Werte ins Diagramm zeigen" : "Für Werte antippen");
   const box = h("div", { cls: "plot" });
   responsive(box, (W) => {
     const L = 44, R = 12, h1 = 150, h2 = 130, gap = 34, H = h1 + gap + h2 + 30;

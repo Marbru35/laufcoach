@@ -17,6 +17,6 @@ RATE_LIMIT_PAUSE_HOURS = 6  # Pause, wenn Garmin "zu viele Anfragen" meldet
 
 DEFAULT_SETTINGS = {
     "hr_max": None,          # None = automatisch
-    "runs_per_week": None,   # None = aus den letzten Wochen
+    "runs_per_week": 3,      # 4x4, langer Lauf und ein lockerer
     "long_run_day": 6,       # 0 = Montag … 6 = Sonntag
 }
