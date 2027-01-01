@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from garminconnect import GarminConnectAuthenticationError, GarminConnectTooManyRequestsError
 from pydantic import BaseModel, Field
 
-from . import coach, config
+from . import coach, config, weather
 from .db import Database
 from .demo import DemoGarmin
 from .garmin import Service, Sync
@@ -36,6 +36,10 @@ class Settings(BaseModel):
     hr_max: int | None = Field(default=None, ge=120, le=230)
     runs_per_week: int | None = Field(default=None, ge=1, le=6)
     long_run_day: int = Field(default=6, ge=0, le=6)
+
+
+class Place(BaseModel):
+    name: str = Field(max_length=80)
 
 
 class State:
@@ -190,6 +194,31 @@ def create_app(start_sync: bool = True) -> FastAPI:
         detail = state.active.details(run["start"]).get(run_id) or {"laps": [], "stream": None}
         return {**run_row(run), **detail, "intervals": run["intervals"], "efforts": run["efforts"],
                 "zones": [run[f"z{i}"] for i in range(1, 6)]}
+
+    def reach_weather(fn):
+        try:
+            return fn()
+        except weather.NotFound:
+            raise HTTPException(404, "Diesen Ort kennt der Wetterdienst nicht.") from None
+        except (OSError, ValueError, KeyError):
+            raise HTTPException(502, "Wetter gerade nicht erreichbar.") from None
+
+    @app.get("/api/place")
+    def get_place():
+        return {"place": state.active.get("place"), "suggestion": weather.suggest_place(state.coach()["runs"])}
+
+    @app.put("/api/place")
+    def put_place(body: Place):
+        place = reach_weather(lambda: weather.find_place(body.name)) if body.name.strip() else None
+        state.active.set("place", place)
+        return get_place()
+
+    @app.get("/api/weather/{day}")
+    def get_weather(day: date):
+        place, runs = state.active.get("place"), state.coach()["runs"]
+        if not place:
+            return {"place": None, "suggestion": weather.suggest_place(runs)}
+        return {"place": place, "parts": reach_weather(lambda: weather.for_day(place, day)), "usual": weather.PARTS[weather.usual_part(runs, day)][0]}
 
     @app.get("/api/settings")
     def get_settings():

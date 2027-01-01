@@ -9,7 +9,7 @@ from garminconnect import (
     GarminConnectTooManyRequestsError,
 )
 
-from laufcoach import analysis, api, coach, config, garmin, physiology
+from laufcoach import analysis, api, coach, config, garmin, physiology, weather
 from laufcoach.db import Database
 from laufcoach.demo import DemoGarmin
 from laufcoach.garmin import Service, Sync
@@ -357,6 +357,61 @@ def test_api(tmp_path, monkeypatch):
     assert client.get("/api/coach").json()["hr_max"]["value"] == 200
     assert client.put("/api/settings", json={"hr_max": 20}).status_code == 422
     assert client.get("/api/overview", headers={"host": "boese.example"}).status_code == 400
+
+
+# --- Wetter ---
+
+def forecast(temp=3.0, feels=-1.0, rain=0.0, chance=10, code=3, wind=12.0, days=2):
+    times = [f"2026-12-{27 + d}T{hour:02d}:00" for d in range(days) for hour in range(24)]
+    n = len(times)
+    return {"hourly": {"time": times, "temperature_2m": [temp] * n, "apparent_temperature": [feels] * n, "precipitation_probability": [chance] * n,
+                       "precipitation": [rain] * n, "weather_code": [code] * n, "wind_speed_10m": [wind] * n},
+            "daily": {"time": ["2026-12-27", "2026-12-28"], "sunrise": ["2026-12-27T08:20", "2026-12-28T08:20"],
+                      "sunset": ["2026-12-27T16:25", "2026-12-28T16:25"]}}
+
+
+def weather_on(monkeypatch, day=date(2026, 12, 28), **values):
+    monkeypatch.setattr(weather, "_cache", {})
+    monkeypatch.setattr(weather, "_get", lambda *a, **k: forecast(**values))
+    return {p["name"]: p for p in weather.for_day({"lat": 1.0, "lon": 2.0}, day)}
+
+
+def test_weather_tells_what_to_wear(monkeypatch):
+    cold = weather_on(monkeypatch)
+    assert list(cold) == ["Morgens", "Mittags", "Abends"]
+    assert cold["Mittags"]["temp"] == 3 and "Handschuhe" in cold["Mittags"]["wear"]
+    assert "Stirnlampe" in cold["Abends"]["wear"] and "Stirnlampe" not in cold["Mittags"]["wear"]
+    icy = weather_on(monkeypatch, temp=0.5, rain=0.6, chance=90, code=73)["Mittags"]
+    assert icy["sky"] == "snow" and icy["ice"] and "Regenjacke" in icy["wear"] and "Zwei Schichten" not in icy["wear"]
+    hot = weather_on(monkeypatch, temp=27.0, feels=28.0, code=0)["Mittags"]
+    assert hot["wear"] == ["Kurze Hose", "T-Shirt"] and "nach Puls" in hot["notes"][0]
+    assert weather_on(monkeypatch, day=date(2027, 1, 20)) == {}
+
+
+def test_place_is_suggested_but_only_sent_after_confirmation(tmp_path, monkeypatch):
+    runs = [{"name": "Musterstadt Laufen"}] * 3 + [{"name": "Langer Lauf"}, {"name": None}]
+    assert weather.suggest_place(runs) == "Musterstadt" and weather.suggest_place(runs[2:]) is None
+    asked = []
+
+    def get(host, path, **params):
+        asked.append(path)
+        if path == "forecast":
+            return forecast()
+        hits = [{"name": "Neustadt", "admin1": a, "country": "Deutschland", "latitude": 50.123, "longitude": 8.456} for a in ("Hessen", "Bayern")]
+        return {"results": hits} if params["name"] == "Neustadt" else {}
+
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(weather, "_get", get)
+    monkeypatch.setattr(weather, "_cache", {})
+    client = TestClient(api.create_app(start_sync=False))
+    assert client.get("/api/weather/2026-12-28").json() == {"place": None, "suggestion": None} and not asked
+    assert client.put("/api/place", json={"name": "Nirgendwo"}).status_code == 404
+    assert client.put("/api/place", json={"name": "Neustadt, Bayern"}).json()["place"]["region"] == "Bayern"
+    assert len(client.get("/api/weather/2026-12-28").json()["parts"]) == 3
+    monkeypatch.setattr(weather, "_cache", {})
+    monkeypatch.setattr(weather, "_get", lambda *a, **k: (_ for _ in ()).throw(OSError("kein Netz")))
+    assert client.get("/api/weather/2026-12-28").status_code == 502
+    assert client.put("/api/place", json={"name": ""}).json()["place"] is None
 
 
 def test_behind_home_assistant_only_the_proxy_gets_in(tmp_path, monkeypatch):

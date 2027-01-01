@@ -311,6 +311,45 @@ async function coachView() {
   main.replaceChildren(hero, tempo, h("div", { cls: "split even" }, zones, side), how);
 }
 
+const SKY = { sun: "Sonnig", partly: "Leicht bewölkt", cloud: "Bewölkt", fog: "Nebel", rain: "Regen", snow: "Schnee", storm: "Gewitter" };
+const placeName = (p) => [p.name, p.region].filter(Boolean).join(", ");
+const degrees = (x) => `${String(x).replace("-", "−")}°`;
+
+/** Wetter am Lauftag. Lädt für sich, damit der Plan nicht darauf wartet. */
+function weatherPane(date, cls = "pane glass stack") {
+  const place = h("span", { cls: "muted small" }), body = h("div", { cls: "stack" }, h("p", { cls: "muted" }, "Lädt …"));
+  const ask = (hint, text) => {
+    const error = h("p", { cls: "error", role: "alert", hidden: true });
+    const use = async (button, name) => {
+      button.disabled = true; error.hidden = true;
+      try { await api("place", "PUT", { name }); await load(); } catch (e) { error.textContent = e.message; error.hidden = false; button.disabled = false; }
+    };
+    body.replaceChildren(h("p", { cls: "muted" }, text || "Der Ort geht dafür an Open-Meteo."),
+      hint ? h("div", { cls: "row" }, h("button", { onclick: (e) => use(e.currentTarget, hint) }, `Wetter für ${hint}`), h("a", { href: "#/einstellungen", cls: "standalone small" }, "Anderer Ort"))
+        : h("p", {}, h("a", { cls: "button", href: "#/einstellungen" }, "Ort eintragen")), error);
+  };
+  const show = (w) => {
+    place.textContent = w.place.name;
+    if (!w.parts.length) { body.replaceChildren(h("p", { cls: "muted" }, "Die Vorhersage reicht noch nicht so weit.")); return; }
+    const detail = h("div", { cls: "stack" });
+    const pick = (p) => detail.replaceChildren(
+      h("div", { cls: "day-head near" }, h("p", { cls: "big num sky" }, icon(p.sky), degrees(p.temp), h("small", {}, SKY[p.sky])),
+        facts([["Gefühlt", degrees(p.feels)], [p.sky === "snow" ? "Schnee" : "Regen", `${num(p.rain)} %`], ["Wind", `${num(p.wind)} km/h`]])),
+      h("ul", { cls: "wear", "aria-label": "Anziehen" }, p.wear.map((x) => h("li", {}, x))),
+      ...p.notes.map((x) => h("p", { cls: "small" }, x)));
+    const first = Math.max(0, w.parts.findIndex((p) => p.name === w.usual));
+    const tabs = w.parts.map((p, i) => h("button", { "aria-pressed": String(i === first), onclick: () => { tabs.forEach((b, n) => b.setAttribute("aria-pressed", String(n === i))); pick(p); } }, p.name));
+    pick(w.parts[first]);
+    body.replaceChildren(h("div", { cls: "segments", role: "group", "aria-label": "Tageszeit" }, tabs), detail,
+      h("p", { cls: "muted credit" }, "Wetter: ", h("a", { href: "https://open-meteo.com/", target: "_blank", rel: "noopener" }, "Open-Meteo")));
+  };
+  const load = async () => {
+    try { const w = await api(`weather/${date}`); if (w.place) show(w); else ask(w.suggestion); } catch (e) { body.replaceChildren(h("p", { cls: "muted" }, e.message)); }
+  };
+  load();
+  return h("div", { cls }, h("div", { cls: "bar" }, h("h2", {}, "Wetter"), place), body);
+}
+
 /** Ein geplanter Lauf: Ablauf, worauf es ankommt, die letzten Läufe derselben Art. */
 async function planView(date) {
   const [c, { runs }] = await Promise.all([api("coach"), api("overview")]);
@@ -324,10 +363,11 @@ async function planView(date) {
   main.replaceChildren(h("section", { cls: "hero split", "data-kind": KIND[w.kind] },
     h("div", { cls: "stack bare" }, back, h("h1", {}, w.title), h("p", { cls: "muted" }, `${dLong(d.date)}. ${w.aim}.`),
       facts([...goalOf(w), ["Dauer", w.minutes < 60 ? `${w.minutes} min` : hours(w.minutes * 60)], w.profile && ["Distanz", `ca. ${num(w.km)} km`]], "goal")),
-    h("div", { cls: "stack glass" }, w.profile ? [h("h2", {}, "Ablauf"), profile(w.profile), h("div", { cls: "step-table" }, table([{ name: "Abschnitt" }, { name: "Dauer", r: true }, { name: "Tempo", r: true }, { name: "Puls", r: true }],
+    !w.profile ? weatherPane(d.date, "stack glass") : h("div", { cls: "stack glass" }, [h("h2", {}, "Ablauf"), profile(w.profile), h("div", { cls: "step-table" }, table([{ name: "Abschnitt" }, { name: "Dauer", r: true }, { name: "Tempo", r: true }, { name: "Puls", r: true }],
       w.steps.map((x, n) => h("tr", {}, h("td", { cls: "nowrap" }, h("span", { cls: `dot ${["easy", "hard", "rest", "easy"][n]}`, "aria-hidden": "true" }), x.name), h("td", { cls: "r nowrap" }, x.amount),
-        h("td", { cls: "r nowrap" }, x.pace ? paceRange(x.pace) : "–"), h("td", { cls: "r nowrap" }, x.hr ? `${x.hr[0]}–${x.hr[1]}` : "–")))))] : [h("h2", {}, "Darauf achten"), tips])),
-    h("div", { cls: w.profile && last.length ? "split pair" : "" }, w.profile && pane("Darauf achten", tips), last.length > 0 && pane("Zuletzt", runList(last, "runs", (r) => (fast.has(r.id) ? `schnell ${clock(fast.get(r.id))}/km` : `${pace(r.speed)}/km`)))));
+        h("td", { cls: "r nowrap" }, x.pace ? paceRange(x.pace) : "–"), h("td", { cls: "r nowrap" }, x.hr ? `${x.hr[0]}–${x.hr[1]}` : "–")))))])),
+    w.profile ? weatherPane(d.date) : "",
+    h("div", { cls: last.length ? "split pair" : "" }, pane("Darauf achten", tips), last.length > 0 && pane("Zuletzt", runList(last, "runs", (r) => (fast.has(r.id) ? `schnell ${clock(fast.get(r.id))}/km` : `${pace(r.speed)}/km`)))));
 }
 
 // ------------------------------------------------------------ Läufe
@@ -413,7 +453,7 @@ function welcome() {
   main.replaceChildren(h("section", { cls: "hero split welcome", "data-kind": "hard" },
     h("div", { cls: "stack bare" }, h("h1", {}, "Verbinde dein Garmin-Konto"),
       h("p", { cls: "prose" }, "Deine Garmin-Daten, daraus dein nächstes Training."),
-      h("p", { cls: "prose muted" }, "Daten bleiben auf diesem Gerät. Das Passwort geht nur an Garmin und wird nicht gespeichert."),
+      h("p", { cls: "prose muted" }, "Garmin-Daten bleiben auf diesem Gerät. Das Passwort geht nur an Garmin und wird nicht gespeichert."),
       h("p", {}, start)),
     h("div", { cls: "glass" }, loginForm(afterLogin))));
 }
@@ -429,10 +469,22 @@ function firstSync() {
 const DAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
 
 async function settingsView() {
-  const [cfg, c] = await Promise.all([api("settings"), api("coach")]);
+  const [cfg, c, where] = await Promise.all([api("settings"), api("coach"), api("place")]);
   const st = state.status;
   const note = h("span", { cls: "muted", role: "status" });
   const auto = c.hr_max && !cfg.hr_max ? `Automatisch ${c.hr_max.value}, ${c.hr_max.source}` : "Leer lassen für automatisch";
+  const spot = h("span", { cls: "muted", role: "status" }), { place, suggestion } = where;
+  const town = h("form", { onsubmit: async (e) => {
+    e.preventDefault();
+    spot.textContent = "Sucht …";
+    try {
+      const r = (await api("place", "PUT", { name: new FormData(e.target).get("place") })).place;
+      spot.textContent = r ? placeName(r) : "Entfernt";
+    } catch (err) { spot.textContent = err.message; }
+  } },
+    h("label", {}, "Ort fürs Wetter", h("span", { cls: "hint" }, "Geht nur an den Wetterdienst Open-Meteo"),
+      h("input", { name: "place", autocomplete: "address-level2", enterkeyhint: "done", maxlength: 80, placeholder: suggestion || "z. B. Köln", value: place && placeName(place) })),
+    h("div", { cls: "row" }, h("button", {}, "Ort speichern"), spot));
   const form = h("form", { onsubmit: async (e) => {
     e.preventDefault();
     const f = new FormData(e.target), int = (k) => (f.get(k) ? +f.get(k) : null);
@@ -451,7 +503,7 @@ async function settingsView() {
       h("button", { onclick: async () => { await api("logout", "POST"); await poll(); route(); } }, "Verbindung trennen"))
     : loginForm(afterLogin);
   main.replaceChildren(h("section", { cls: "pane glass stack" }, h("h1", {}, "Einstellungen"), h("div", { cls: "split" },
-    h("div", { cls: "stack" }, h("h2", {}, "Training"), form), h("div", { cls: "stack" }, h("h2", {}, "Garmin-Konto"), account))));
+    h("div", { cls: "stack" }, h("h2", {}, "Training"), form, h("h2", { cls: "next" }, "Wetter"), town), h("div", { cls: "stack" }, h("h2", {}, "Garmin-Konto"), account))));
 }
 
 // ------------------------------------------------------------ Navigation

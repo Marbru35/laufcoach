@@ -70,6 +70,13 @@ ruhiges Laufen), [Muñoz u. a. 2014](https://pubmed.ncbi.nlm.nih.gov/23752040/) 
 [Frandsen u. a. 2025](https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110) (mehr Verletzungen, wenn ein Lauf den längsten
 der letzten 30 Tage um über 10 % übertrifft).
 
+## Wetter
+
+Beim geplanten Lauf stehen Temperatur, Regen und Wind für morgens, mittags und abends, dazu passende Kleidung.
+Vorausgewählt ist die Tageszeit, zu der du sonst läufst. Die Vorhersage kommt von [Open-Meteo](https://open-meteo.com/)
+(CC BY 4.0, kostenlos für private Nutzung) und reicht acht Tage. Verschickt wird nur der Ort, und erst, nachdem du ihn
+bestätigt oder in den Einstellungen eingetragen hast.
+
 ## Gut zu wissen
 
 - Garmin hat für Privatpersonen keine offizielle Schnittstelle. Laufcoach nutzt die Bibliothek
