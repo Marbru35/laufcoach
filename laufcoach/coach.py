@@ -6,9 +6,14 @@ from math import ceil, exp
 from statistics import fmean as mean, median, pstdev
 
 from . import analysis as an
+from . import goal as goals
 from . import physiology as phys
 
 WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+
+
+HARD = ("4x4", "threshold", "race")
+EFFORTS = ("Leicht", "Mittel", "Hart", "Am Limit")  # gespeichert als 1 bis 4
 
 
 def pct(share: float) -> str:
@@ -42,6 +47,13 @@ def adjust_4x4(run: dict, hr_max: float) -> dict:
     if len(iv["reps"]) < 4:
         change = min(change, 0.0) - 0.015
         reasons.append(f"nur {len(iv['reps'])} Wiederholungen geschafft")
+    effort = run.get("effort")
+    if effort == 4 and change > 0:
+        change = 0.0
+        reasons.append("du warst am Limit, Tempo halten")
+    elif effort == 1 and change >= 0 and (share or 0) <= 0.945:
+        change += 0.01
+        reasons.append("es fiel dir leicht")
     return {"speed": iv["speed"] * (1 + change), "change": change, "hr_share": share, "why": "; ".join(reasons)}
 
 
@@ -214,6 +226,10 @@ def assess_readiness(daily: list[dict], runs, load: dict, today: date) -> dict:
         when = {0: "heute", 1: "gestern"}.get(since, f"vor {since} Tagen")
         add("hard", "warn" if since <= 1 else "good", f"Letzte harte Einheit {when}")
 
+    last = next((r for r in reversed(runs) if 0 <= an.days_ago(r["start"], today) <= 2), None)
+    if last and ((last["effort"] or 0) == 4 or (last["effort"] or 0) >= 3 and last["label"] in ("easy", "long")):
+        add("effort", "warn", f"Letzter Lauf: {EFFORTS[last['effort'] - 1]}")
+
     bad = sum(f["state"] == "bad" for f in factors)
     warn = sum(f["state"] == "warn" for f in factors)
     level = "red" if bad >= 2 or (bad and warn >= 2) else "yellow" if bad or warn else "green"
@@ -243,16 +259,19 @@ def fmt_range(slow: float, fast: float) -> str:
 
 # Wozu die Einheit gut ist und worauf es dabei ankommt
 AIMS = {"4x4": "Hebt die VO2max", "threshold": "Mehr Tempo auf Dauer", "long": "Stärkt die Ausdauerbasis",
-        "easy": "Kilometer ohne Ermüdung"}
+        "easy": "Kilometer ohne Ermüdung",
+        "race": "Gewöhnt dich ans Zieltempo", "event": "Darauf hast du hintrainiert"}
 TIPS = {
     "4x4": ["Anfangs nach Tempo laufen, der Puls kommt später.", "Alle vier gleich schnell laufen.", "In den Pausen traben, nicht stehen."],
     "threshold": ["Hart, aber kontrolliert.", "Kurze Sätze sollten noch gehen."],
     "long": ["Langsam anfangen.", "Immer so locker, dass du reden kannst."],
     "easy": ["Immer so locker, dass du reden kannst.", "Im Zweifel langsamer."],
+    "race": ["Das Zieltempo genau treffen, nicht schneller.", "In den Pausen traben, nicht stehen."],
+    "event": ["Nichts Neues ausprobieren, auch keine neuen Schuhe.", "Das erste Drittel bewusst bremsen."],
 }
 
 
-def build_workout(kind: str, km: float, zones: dict, hr_max: float) -> dict:
+def build_workout(kind: str, km: float, zones: dict, hr_max: float, short: bool = False) -> dict:
     """Konkrete Einheit mit Schritten; Tempo in s/km, Puls in Schlägen. ``profile``: Abschnitte als (Art, Minuten)."""
     about = {"kind": kind, "aim": AIMS[kind], "tips": TIPS[kind]}
     easy = zones["easy"]
@@ -269,7 +288,7 @@ def build_workout(kind: str, km: float, zones: dict, hr_max: float) -> dict:
         fast = 2000 / (z["pace_slow"] + z["pace_fast"])
         meters = 1500 * easy_speed + 4 * 240 * fast + 540 * easy_speed * 0.9
         return {
-            **about, "title": "4x4 Intervalle", "km": meters / 1000, "minutes": 50,
+            **about, "title": "4x4 Intervalle", "reps": "4 x 4 min", "km": meters / 1000, "minutes": 50,
             "profile": [("easy", 15), *[("hard", 4), ("rest", 3)] * 3, ("hard", 4), ("easy", 10)],
             "steps": [step("Einlaufen", "15 min", easy, hr_of(easy)),
                       step("4 x schnell", "4 min", z, hr_of(z)),
@@ -281,13 +300,30 @@ def build_workout(kind: str, km: float, zones: dict, hr_max: float) -> dict:
         fast = 2000 / (z["pace_slow"] + z["pace_fast"])
         meters = 1500 * easy_speed + 1800 * fast + 240 * easy_speed * 0.9
         return {
-            **about, "title": "Schwelle 3 x 10 min", "km": meters / 1000, "minutes": 59,
+            **about, "title": "Schwelle 3 x 10 min", "reps": "3 x 10 min", "km": meters / 1000, "minutes": 59,
             "profile": [("easy", 15), *[("hard", 10), ("rest", 2)] * 2, ("hard", 10), ("easy", 10)],
             "steps": [step("Einlaufen", "15 min", easy, hr_of(easy)),
                       step("3 x zügig", "10 min", z, hr_of(z)),
                       step("Traben", "2 min"),
                       step("Auslaufen", "10 min", easy, hr_of(easy))],
         }
+    if kind == "race":
+        z = zones["race"]
+        count, minutes, rest = z["reps"]
+        count = 2 if short else count
+        fast = 2000 / (z["pace_slow"] + z["pace_fast"])
+        meters = 1500 * easy_speed + count * minutes * 60 * fast + (count - 1) * rest * 60 * easy_speed * 0.9
+        return {
+            **about, "title": "Zieltempo", "reps": f"{count} x {minutes} min", "km": meters / 1000, "minutes": 25 + count * minutes + (count - 1) * rest,
+            "profile": [("easy", 15), *[("hard", minutes), ("rest", rest)] * (count - 1), ("hard", minutes), ("easy", 10)],
+            "steps": [step("Einlaufen", "15 min", easy, hr_of(easy)), step(f"{count} x Zieltempo", f"{minutes} min", z, hr_of(z)),
+                      step("Traben", f"{rest} min"), step("Auslaufen", "10 min", easy, hr_of(easy))],
+        }
+    if kind == "event":
+        z = zones["race"]
+        target = z["seconds"] * 1000 / z["meters"]
+        return {**about, "title": z["name"], "km": z["meters"] / 1000, "minutes": round(z["seconds"] / 60),
+                "steps": [step(z["name"], f"{z['meters'] / 1000:.1f} km".replace(".0", "").replace(".", ","), {"pace_slow": target, "pace_fast": target - 5}, hr_of(z))]}
     km = max(3.0, round(km * 2) / 2)
     if km * 1000 / easy_speed >= 5400:
         about["tips"] = [*about["tips"], "Trinken mitnehmen."]
@@ -298,33 +334,53 @@ def build_workout(kind: str, km: float, zones: dict, hr_max: float) -> dict:
     }
 
 
-def choose_sessions(count: int, readiness: str, runs, today: date) -> list[str]:
-    """Feste Bausteine sind 4x4 (VO2max) und langer Lauf (Ausdauerbasis), der Rest ist locker."""
+def choose_sessions(count: int, readiness: str, runs, today: date, racing: bool = False) -> list[str]:
+    """Feste Bausteine sind 4x4 (VO2max) und langer Lauf (Ausdauerbasis), der Rest ist locker.
+
+    ``racing``: In den letzten Wochen vor einem Ziel wechselt 4x4 mit Training im Zieltempo.
+    """
     hard_count = 0 if count < 2 else 1 if count < 4 else 2
     if readiness == "red":
         hard_count = min(hard_count, 1)
     recent = {k: min((an.days_ago(r["start"], today) for r in runs if r["label"] in names), default=999)
-              for k, names in {"4x4": ("4x4", "intervals"), "threshold": ("tempo",)}.items()}
+              for k, names in ({"4x4": ("4x4",), "race": ("intervals", "tempo")} if racing else {"4x4": ("4x4", "intervals"), "threshold": ("tempo",)}).items()}
+    other = "race" if racing else "threshold"
     # Eine harte Einheit: 4x4. Bei zweien kommt zuerst dran, was länger her ist.
-    order = ["4x4", "threshold"] if hard_count < 2 or recent["4x4"] >= recent["threshold"] else ["threshold", "4x4"]
+    order = ["4x4", other] if hard_count < 2 and not racing or recent["4x4"] >= recent[other] else [other, "4x4"]
     sessions = order[:hard_count]
     if count >= 2:
         sessions.append("long")
     return sessions + ["easy"] * (count - len(sessions))
 
 
-def schedule(sessions: list[str], readiness: dict, runs, long_day: int, today: date) -> dict[int, str]:
-    """Verteilt die Einheiten auf die nächsten 7 Tage (0 = heute): alle Möglichkeiten bewerten."""
+def schedule(sessions: list[str], readiness: dict, runs, long_day: int, today: date, wishes: dict[int, str] | None = None) -> dict[int, str]:
+    """Verteilt die Einheiten auf die nächsten 7 Tage (0 = heute): alle Möglichkeiten bewerten.
+
+    ``wishes``: Tag -> ``"off"`` (frei halten) oder die Einheit, die dort stattfinden soll. Passt nicht alles, fällt zuerst Lockeres weg.
+    """
     ran = {-an.days_ago(r["start"], today) for r in runs if 0 <= an.days_ago(r["start"], today) <= 3}
+    wishes = {d: k for d, k in (wishes or {}).items() if not (d == 0 and 0 in ran)}
+    fixed, left = {}, list(sessions)
+    for d, k in sorted(wishes.items()):
+        if k in left:
+            left.remove(k)
+            fixed[d] = k
+    free = [d for d in range(7) if wishes.get(d) != "off"]
+    sessions = sessions[:len(free)]
+    fixed = {d: k for d, k in fixed.items() if k in sessions}
     since = readiness["days_since_hard"]
     last_hard = -since if since is not None else -99
     best, best_cost = {}, None
     last_long = max((-an.days_ago(r["start"], today) for r in runs if r["label"] == "long" and r["start"][:10] <= today.isoformat()), default=-99)
     orders = sorted(set(permutations(sessions)))  # sortiert, damit bei Gleichstand immer derselbe Plan gewinnt
-    for days in combinations(range(7), len(sessions)):
+    for days in combinations(free, len(sessions)):
+        if not fixed.keys() <= set(days):
+            continue
         for order in orders:
             plan = dict(zip(days, order))
-            hard = [last_hard] + [d for d, k in plan.items() if k in ("4x4", "threshold")]
+            if any(plan[d] != k for d, k in fixed.items()):
+                continue
+            hard = [last_hard] + [d for d, k in plan.items() if k in HARD]
             taxing = sorted(hard + [last_long] + [d for d, k in plan.items() if k == "long"])
             cost = 0.0
             if 0 in ran and 0 in plan:
@@ -340,21 +396,22 @@ def schedule(sessions: list[str], readiness: dict, runs, long_day: int, today: d
             for a, b, c in zip(busy, busy[1:], busy[2:]):
                 cost += 12 if c - a == 2 else 0
             if readiness["level"] == "red":
-                cost += (80 if 0 in plan else 0) + (100 if plan.get(1) in ("4x4", "threshold") else 0)
-            elif readiness["level"] == "yellow" and plan.get(0) in ("4x4", "threshold", "long"):
+                cost += (80 if 0 in plan else 0) + (100 if plan.get(1) in HARD else 0)
+            elif readiness["level"] == "yellow" and plan.get(0) in (*HARD, "long"):
                 cost += 70
             for d, k in plan.items():
                 if k == "long":
                     cost += 10 * min((((today + timedelta(d)).weekday() - long_day) % 7),
                                      ((long_day - (today + timedelta(d)).weekday()) % 7))
-                if k in ("4x4", "threshold"):
-                    cost += d * 0.5 + (1 if k == "threshold" and sessions.index(k) else 0)
+                if k in HARD:
+                    cost += d * 0.5 + (1 if k != "4x4" and sessions.index(k) else 0)
             if best_cost is None or cost < best_cost:
                 best, best_cost = plan, cost
     return best
 
 
-def plan_week(runs, zones: list[dict], readiness: dict, load: dict, settings: dict, hr_max: float, today: date) -> dict:
+def plan_week(runs, zones: list[dict], readiness: dict, load: dict, settings: dict, hr_max: float, today: date,
+              goal: dict | None = None, wishes: dict[str, str] | None = None) -> dict:
     stats = week_stats(runs, today)
     count = settings.get("runs_per_week") or 3
     usual = stats["usual_km"] or count * 5
@@ -367,9 +424,24 @@ def plan_week(runs, zones: list[dict], readiness: dict, load: dict, settings: di
         target, note = usual * 1.05, ""
 
     by_key = {z["key"]: z for z in zones}
-    sessions = choose_sessions(count, readiness["level"], runs, today)
-    slots = schedule(sessions, readiness, runs, settings["long_run_day"], today)
-    hard_km = sum(build_workout(k, 0, by_key, hr_max)["km"] for k in sessions if k in ("4x4", "threshold"))
+    left = goal["days"] if goal else None
+    if goal:
+        by_key["race"] = goal["zone"]
+    taper, final = goal and left <= goals.TAPER_DAYS, goal and left <= max(goals.FINAL)
+    if taper:
+        target, note = min(target, usual * goals.TAPER_SHARE), "Weniger Umfang, damit du frisch an den Start gehst."
+    wished = {(date.fromisoformat(d) - today).days: k for d, k in (wishes or {}).items()}
+    wished = {d: k for d, k in wished.items() if 0 <= d <= 6}
+    if final:
+        ran_today = any(an.days_ago(r["start"], today) == 0 for r in runs)
+        slots = goals.final_days(left, {d for d in range(7) if wished.get(d) != "off" and not (d == 0 and ran_today)})
+    else:
+        wanted = choose_sessions(count, readiness["level"], runs, today, bool(goal) and left <= goals.RACE_PACE_DAYS)
+        slots = schedule(wanted, readiness, runs, settings["long_run_day"], today, wished)
+        if len(slots) < count:
+            note = "Weniger Läufe, weil du Tage frei hältst."
+    sessions = list(slots.values())
+    hard_km = sum(build_workout(k, 0, by_key, hr_max)["km"] for k in sessions if k in HARD)
     rest = max(target - hard_km, 0)
     easies, has_long = sessions.count("easy"), "long" in sessions
     month = [r for r in runs if 0 <= an.days_ago(r["start"], today) <= 30]
@@ -379,30 +451,35 @@ def plan_week(runs, zones: list[dict], readiness: dict, load: dict, settings: di
     # (Frandsen u. a. 2025, 5.200 Läufer). Dazu nie mehr als gut die Hälfte des Umfangs in einem Lauf.
     safe = longest * 1.1
     wish = min(median(long_runs) * 1.03, safe) if long_runs else safe
+    if goal:  # bis zur Länge, die das Ziel braucht
+        wish = min(longest * 1.08, goal["long"])
     # Untergrenze: über 10 km und eine Stunde, auch am schnellen Ende des lockeren Tempos (auf halbe km aufgerundet)
     long_min = ceil(max(an.LONG_METERS + 500, an.LONG_SECONDS * 1000 / by_key["easy"]["pace_fast"]) / 500) / 2
-    fitting = min(wish, target * (0.55 if easies < 2 else 0.42))
-    long_km = max(long_min, fitting) if has_long else 0
+    fitting = min(wish, target * (0.6 if goal else 0.55 if easies < 2 else 0.42))
+    long_km = (long_min if taper else max(long_min, fitting)) if has_long else 0
     easy_km = max(4.0 if target >= 15 else 3.0, min(12.0, (rest - long_km) / easies)) if easies else 0
 
     days = []
     for d in range(7):
         day = today + timedelta(d)
         kind = slots.get(d)
-        workout = build_workout(kind, long_km if kind == "long" else easy_km, by_key, hr_max) if kind else None
+        workout = build_workout(kind, long_km if kind == "long" else easy_km, by_key, hr_max, short=bool(final)) if kind else None
         if kind == "long" and workout["km"] > safe + 0.5:
             workout["tips"] = [f"Weiter als zuletzt ({longest:.1f} km). Bei Beschwerden abkürzen.".replace(".", ",", 1), *workout["tips"]]
         done = [r["id"] for r in runs if r["start"][:10] == day.isoformat()] if d == 0 else []
-        days.append({"date": day.isoformat(), "weekday": WEEKDAYS[day.weekday()], "workout": workout, "done": bool(done)})
+        days.append({"date": day.isoformat(), "weekday": WEEKDAYS[day.weekday()], "workout": workout, "done": bool(done),
+                     "wish": wished.get(d) if wished.get(d) in ("off", kind) else None})
     km = sum(d["workout"]["km"] for d in days if d["workout"])
-    if long_km - fitting >= 1 and km > max(target, stats["usual_km"]) * 1.1:
+    if not note and long_km - fitting >= 1 and km > max(target, stats["usual_km"]) * 1.1:
         note = "Mehr Umfang als sonst durch den langen Lauf."
     return {"days": days, "km": km, "usual_km": stats["usual_km"], "runs": count, "note": note}
 
 
 def explain_next(day: dict, readiness: dict, plan: dict, today: date) -> str:
     kind, delta = day["workout"]["kind"], (date.fromisoformat(day["date"]) - today).days
-    if kind in ("4x4", "threshold"):
+    if kind == "event":
+        return "Heute zählt es." if delta == 0 else "Bis dahin nur noch frisch werden."
+    if kind in HARD:
         if delta == 0:
             return "Du bist erholt genug dafür."
         if readiness["level"] != "green":
@@ -468,18 +545,19 @@ def insights(runs, daily, hr_max, today: date) -> list[dict]:
 
 # ---------------------------------------------------------------- alles zusammen
 
-def build(activities, details, daily, settings, profile, today: date) -> dict:
+def build(activities, details, daily, settings, profile, today: date, goal=None, wishes=None, notes=None) -> dict:
     runs = an.summarize_runs(activities, details)
     hr = an.estimate_hr_max(runs, settings, profile, today)
     hr_max = hr["value"] if hr else None
     for r in runs:
         r["label"] = an.label_run(r, runs, hr_max)
-        r["hard"] = an.is_hard(r, hr_max)
+        r["effort"] = (notes or {}).get(r["id"], {}).get("effort")
+        r["hard"] = an.is_hard(r, hr_max) or (r["effort"] or 0) >= 3  # auch was sich nur hart anfühlt, braucht Erholung
     load = training_load(activities, hr_max, today)
     readiness = assess_readiness(daily, runs, load, today)
     vo2max = next((d["vo2max"] for d in reversed(daily) if d["vo2max"] and an.days_ago(d["date"], today) <= 60), None)
     result = {"runs": runs, "hr_max": hr, "load": load, "readiness": readiness, "vo2max": vo2max,
-              "intervals": None, "zones": [], "plan": None, "next": None, "insights": [], "races": []}
+              "intervals": None, "zones": [], "plan": None, "next": None, "insights": [], "races": [], "goal": None, "bests": an.bests(runs)}
     target = pace_4x4(runs, hr_max, vo2max, today) if hr_max else None
     result["insights"] = insights(runs, daily, hr_max, today)
     if not target:
@@ -488,12 +566,13 @@ def build(activities, details, daily, settings, profile, today: date) -> dict:
     for z in zones:
         if z["key"] == "4x4":
             z["pace_slow"], z["pace_fast"] = target["pace_slow"], target["pace_fast"]
-    plan = plan_week(runs, zones, readiness, load, settings, hr_max, today)
+    vd = phys.vo2_at(target["speed"] / phys.SHARE_4X4)
+    result["goal"] = goals.outlook(goal, vd, hr_max, today)
+    plan = plan_week(runs, zones, readiness, load, settings, hr_max, today, result["goal"], wishes)
     upcoming = next((d for d in plan["days"] if d["workout"]), None)
     result.update(intervals=target, zones=zones, plan=plan)
     if upcoming:
         result["next"] = {**upcoming, "why": explain_next(upcoming, readiness, plan, today)}
-    vd = phys.vo2_at(target["speed"] / phys.SHARE_4X4)
     result["races"] = [{"name": n, "seconds": phys.race_time(vd, m)} for n, m in
                        (("5 km", 5000), ("10 km", 10000), ("Halbmarathon", 21097.5))]
     return result

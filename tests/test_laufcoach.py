@@ -9,7 +9,7 @@ from garminconnect import (
     GarminConnectTooManyRequestsError,
 )
 
-from laufcoach import analysis, api, coach, config, garmin, physiology, weather
+from laufcoach import analysis, api, coach, config, garmin, physiology, review, shoes, weather
 from laufcoach.db import Database
 from laufcoach.demo import DemoGarmin
 from laufcoach.garmin import Service, Sync
@@ -357,6 +357,142 @@ def test_api(tmp_path, monkeypatch):
     assert client.get("/api/coach").json()["hr_max"]["value"] == 200
     assert client.put("/api/settings", json={"hr_max": 20}).status_code == 422
     assert client.get("/api/overview", headers={"host": "boese.example"}).status_code == 400
+
+
+# --- Geplant gegen gelaufen ---
+
+def planned(kind="easy", km=8.0):
+    w = {"kind": kind, "title": kind, "km": km, "steps": [{"name": "x", "amount": "", "pace": [390, 340], "hr": [124, 149]}]}
+    if kind == "4x4":
+        w.update(reps="4 x 4 min", steps=[w["steps"][0], {"name": "4 x schnell", "amount": "4 min", "pace": [276, 268], "hr": [172, 181]}])
+    return w
+
+
+def ran(**k):
+    return {"id": 1, "start": "2026-12-20 18:00:00", "distance": 8000, "speed": 1000 / 360, "avg_hr": 145, "reliable": True, "label": "easy", "intervals": None, **k}
+
+
+def reps(n=4, speed=1000 / 272, peak=177, fade=0.0):
+    return {"reps": [{"hr_peak": peak}] * n, "speed": speed, "fade": fade}
+
+
+@pytest.mark.parametrize("run,plan,title", [
+    (ran(), planned(), "Genau nach Plan"),
+    (ran(avg_hr=160), planned(), "Puls zu hoch"),
+    (ran(distance=5000), planned(), "Kürzer als geplant"),
+    (ran(), planned("4x4"), "Anders als geplant"),
+    (ran(label="4x4", intervals=reps()), planned("4x4"), "Genau nach Plan"),
+    (ran(label="4x4", intervals=reps(n=3)), planned("4x4"), "3 von 4 geschafft"),
+    (ran(label="4x4", intervals=reps(peak=186)), planned("4x4"), "Puls zu hoch"),
+    (ran(label="4x4", intervals=reps(peak=160)), planned("4x4"), "Da geht noch mehr"),
+])
+def test_review_compares_run_with_plan(run, plan, title):
+    assert review.review(run, plan)["title"] == title
+
+
+def test_plan_is_found_on_neighbouring_day_of_same_kind():
+    run = ran()
+    assert review.find_plan(run, [run], {"2026-12-20": None, "2026-12-19": planned(), "2026-12-21": planned("4x4")})["kind"] == "easy"
+    assert review.find_plan(run, [run], {"2026-12-16": planned()}) is None
+
+
+# --- Ziel, Verschieben, Gefühl ---
+
+def with_goal(db, days, race="21", seconds=6000, today=TODAY, **more):
+    goal = {"race": race, "date": (today + timedelta(days)).isoformat(), "seconds": seconds, "set": today.isoformat()}
+    return coach.build(db.activities(), db.details(), db.daily(), dict(config.DEFAULT_SETTINGS), db.get("profile", {}), today, goal=goal, **more)
+
+
+def kinds(result):
+    return [d["workout"] and d["workout"]["kind"] for d in result["plan"]["days"]]
+
+
+def test_goal_brings_race_pace_taper_and_race_day(demo_db):
+    far, near, taper = (with_goal(demo_db, n) for n in (100, 40, 12))
+    assert "race" not in kinds(far) and {"race", "4x4"} & set(kinds(near))
+    assert taper["plan"]["km"] < far["plan"]["km"]
+    last = kinds(with_goal(demo_db, 4))
+    assert last[4] == "event" and last[5:] == [None, None] and last[3] is None and "long" not in last
+    assert with_goal(demo_db, 0)["plan"]["days"][0]["workout"]["kind"] == "event"
+    assert with_goal(demo_db, -1)["goal"] is None
+
+
+def test_race_pace_is_not_trained_far_beyond_ability(demo_db):
+    goal = with_goal(demo_db, 40, seconds=4200)["goal"]
+    assert goal["zone"]["pace_fast"] > 0.96 * goal["forecast"] * 1000 / goal["meters"] - 3
+
+
+@pytest.mark.parametrize("offset", range(7))
+def test_days_kept_free_and_moved_runs(demo_db, offset):
+    today = TODAY + timedelta(offset)
+    settings = dict(config.DEFAULT_SETTINGS)
+    args = demo_db.activities(), demo_db.details(), demo_db.daily(), settings, {}, today
+    day = lambda n: (today + timedelta(n)).isoformat()  # noqa: E731
+    before = coach.build(*args)
+    hard = next(n for n, k in enumerate(kinds(before)) if k == "4x4")
+    free = coach.build(*args, wishes={day(hard): "off"})
+    assert kinds(free)[hard] is None and sorted(filter(None, kinds(free))) == sorted(filter(None, kinds(before)))
+    for n in range(1, 7):
+        assert kinds(coach.build(*args, wishes={day(n): "4x4"}))[n] == "4x4"
+    full = coach.build(*args, wishes={day(n): "off" for n in range(1, 7)})
+    assert sum(k is not None for k in kinds(full)) <= 1
+
+
+def test_hard_feeling_counts_as_hard_run(demo_db):
+    run = demo_db.activities()[-1]
+    today = date.fromisoformat(run["start"][:10]) + timedelta(1)
+    args = demo_db.activities(), demo_db.details(), demo_db.daily(), dict(config.DEFAULT_SETTINGS), {}, today
+    felt = coach.build(*args, notes={run["id"]: {"effort": 4}})
+    assert felt["readiness"]["days_since_hard"] == 1
+    assert any(f["key"] == "effort" for f in felt["readiness"]["factors"])
+
+
+# --- Bestzeiten und Schuhe ---
+
+def test_fastest_finds_best_stretch_inside_a_run():
+    stream = make_stream([(600, 2.5), (400, 4.0), (600, 2.5)])
+    assert analysis.fastest(stream, 1000) == pytest.approx(250, abs=1)
+    assert analysis.fastest(stream, 50_000) is None
+
+
+def test_shoes_count_runs_since_first_use():
+    pairs = [{"id": 1, "since": "2026-01-01", "until": None, "start_km": 100}, {"id": 2, "since": "2026-06-01", "until": "2026-08-01", "start_km": 0}]
+    runs = [{"id": n, "start": d, "distance": 10_000} for n, d in enumerate(("2025-12-31 08:00", "2026-02-01 08:00", "2026-07-01 08:00", "2026-07-02 08:00", "2026-09-01 08:00"))]
+    km = {s["id"]: s["km"] for s in shoes.with_km(pairs, runs, {3: {"shoe": 1}})}
+    assert km == {1: 130, 2: 10}
+
+
+def test_own_entries_via_api(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    client = TestClient(api.create_app(start_sync=False))
+    client.post("/api/demo", json={"on": True})
+    log = client.get("/api/log").json()
+    run, today = log["runs"][-1], date.today()
+    assert [t["name"] for t in log["bests"]["times"]][:2] == ["1 km", "5 km"]
+    client.put(f"/api/runs/{run['id']}/note", json={"effort": 2})
+    client.put(f"/api/runs/{run['id']}/note", json={"text": " Wind "})
+    saved = client.get(f"/api/runs/{run['id']}").json()
+    assert (saved["effort"], saved["note"]) == (2, "Wind")
+    assert client.put(f"/api/runs/{run['id']}/note", json={"effort": 9}).status_code == 422
+    assert client.put("/api/goal", json={"race": "10", "date": (today - timedelta(1)).isoformat()}).status_code == 422
+    client.put("/api/goal", json={"race": "10", "date": (today + timedelta(30)).isoformat()})
+    assert client.get("/api/coach").json()["goal"]["days"] == 30
+    assert client.delete("/api/goal").json()["goal"] is None
+    days = client.get("/api/coach").json()["plan"]["days"]
+    d = next(x for x in days if x["workout"])
+    client.put(f"/api/plan/{d['date']}", json={"wish": "off"})
+    assert next(x for x in client.get("/api/coach").json()["plan"]["days"] if x["date"] == d["date"])["wish"] == "off"
+    assert client.put(f"/api/plan/{today + timedelta(20)}", json={"wish": "off"}).status_code == 422
+    shoe = client.post("/api/shoes", json={"name": "Neu", "since": today.isoformat()}).json()
+    assert {"Neu"} <= {s["name"] for s in shoe}
+
+
+def test_plan_of_the_day_stays_after_the_run(tmp_path):
+    db = Database(tmp_path / "p.db")
+    days = [{"date": "2026-12-20", "workout": planned()}, {"date": "2026-12-21", "workout": None}]
+    api.remember_plan(db, {"plan": {"days": days}, "runs": []})
+    api.remember_plan(db, {"plan": {"days": [{"date": "2026-12-20", "workout": None}]}, "runs": [{"start": "2026-12-20 18:00:00"}]})
+    assert db.plans()["2026-12-20"]["kind"] == "easy"
 
 
 # --- Wetter ---

@@ -11,6 +11,29 @@ from datetime import date, datetime, timedelta
 HR_MAX, HR_REST = 191, 52
 
 
+def add_entries(db, today: date, settings: dict):
+    """Erfundene eigene Angaben: Ziel, Schuhe, Gefühl und was an den letzten Lauftagen geplant war."""
+    from . import coach
+
+    def day(n):
+        return (today + timedelta(n)).isoformat()
+
+    db.set("goal", {"race": "21", "date": day(42 + (6 - today.weekday()) % 7), "seconds": 6000, "set": day(-40)})
+    db.set("shoes", [{"id": 1, "name": "Alltagsschuh", "since": day(-210), "start_km": 0, "limit_km": 700, "until": None},
+                     {"id": 2, "name": "Leichter Schuh", "since": day(-60), "start_km": 0, "limit_km": 500, "until": None}])
+    runs, details, daily = db.activities(), db.details(), db.daily()
+    for n, run in enumerate(reversed(runs[-12:])):
+        quick = run["name"] in ("4x4 Intervalle", "Tempolauf")
+        if n:
+            db.save_note(run["id"], 3 if quick else 1 + n % 2, "", None if quick else 1)
+    for run in runs[-4:]:
+        then = run["start"][:10]
+        past = coach.build([a for a in runs if a["start"] < then], details, [d for d in daily if d["date"] <= then], settings,
+                           db.get("profile", {}), date.fromisoformat(then))
+        kind = {"4x4 Intervalle": "4x4", "Langer Lauf": "long", "Lockerer Lauf": "easy"}.get(run["name"])
+        db.save_plans({then: next((d["workout"] for d in past["plan"]["days"] if d["workout"] and d["workout"]["kind"] == kind), None)})
+
+
 class DemoGarmin:
     def __init__(self, today: date, days: int = 365, seed: int = 7):
         self.today = today

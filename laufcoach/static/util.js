@@ -23,6 +23,7 @@ const PATHS = {
   snow: "M5.800 12.500h8.400a3.200 3.200 0 00.4-6.400 5 5 0 00-9.600 1.200 2.700 2.700 0 00.8 5.200zM6.500 15.500h.1M10 15.500h.1M13.500 15.500h.1M8.200 18h.1M11.700 18h.1",
   storm: "M5.800 12h8.400a3.200 3.200 0 00.4-6.400A5 5 0 005 6.800a2.700 2.700 0 00.8 5.200zM10.800 12l-2.300 3.300h3l-2.200 3.200",
   fog: "M5.800 10.500h8.400a3 3 0 00.4-6 5 5 0 00-9.600 1.200 2.500 2.500 0 00.8 4.800zM3.500 13.800h13M5.500 17h9",
+  back: "M12.500 4.500L7 10l5.500 5.500",
   chevron: "M7.500 4.500L13 10l-5.500 5.500",
   sync: "M16.5 8A7 7 0 004 6.5L2.5 8M2.5 4v4h4M3.5 12A7 7 0 0016 13.500L17.500 12M17.500 16v-4h-4",
 };
@@ -58,6 +59,7 @@ export const dWeek = dateFmt({ weekday: "long" });
 export const dWd = dateFmt({ weekday: "short" });
 export const dDay = dateFmt({ weekday: "short", day: "numeric", month: "short" });
 export const dTable = dateFmt({ weekday: "short", day: "2-digit", month: "2-digit", year: "2-digit" });
+export const dMonthLong = dateFmt({ month: "long", year: "numeric" });
 export const dMonth = dateFmt({ month: "short" });
 
 export const LABELS = { "4x4": "4x4", intervals: "Intervalle", tempo: "Tempo", long: "Lang", easy: "Locker" };

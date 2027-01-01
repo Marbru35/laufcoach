@@ -70,6 +70,18 @@ ruhiges Laufen), [Muñoz u. a. 2014](https://pubmed.ncbi.nlm.nih.gov/23752040/) 
 [Frandsen u. a. 2025](https://pmc.ncbi.nlm.nih.gov/articles/PMC12421110) (mehr Verletzungen, wenn ein Lauf den längsten
 der letzten 30 Tage um über 10 % übertrifft).
 
+## Ziel, Verschieben, Rückblick
+
+- **Ziel:** Strecke, Datum und auf Wunsch eine Zeit unter Coach eintragen. Der lange Lauf wächst dann bis zur Länge, die das
+  Ziel braucht (höchstens 8 % über dem längsten der letzten 30 Tage). Ab acht Wochen vorher wechselt 4x4 mit Training im
+  Zieltempo, höchstens 3 % schneller als heute möglich. In den letzten zwei Wochen sinkt der Umfang um gut 40 % bei gleichem
+  Tempo ([Bosquet u. a. 2007](https://pubmed.ncbi.nlm.nih.gov/17762369/)).
+- **Verschieben:** Im geplanten Lauf einen anderen Tag antippen oder den Tag freihalten. Die übrige Woche ordnet sich neu.
+- **Geplant und gelaufen:** Verglichen wird mit dem Plan, den Laufcoach zuletzt vor dem Lauf gezeigt hat.
+- **Gefühl:** Fühlt sich ein lockerer Lauf hart an oder warst du am Limit, plant der Coach mehr Erholung.
+- **Bestzeiten:** der schnellste Abschnitt irgendwo in einem Lauf, ohne Laufband, aus den letzten zwölf Monaten.
+- **Schuhe:** Ein Lauf zählt zum neuesten Paar in Benutzung, im Lauf lässt sich ein anderes wählen.
+
 ## Wetter
 
 Beim geplanten Lauf stehen Temperatur, Regen und Wind für morgens, mittags und abends, dazu passende Kleidung.

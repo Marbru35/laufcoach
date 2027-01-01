@@ -217,9 +217,35 @@ export function weekBars(days, selected, goal, pick) {
     pick(i);
   } },
     h("span", { cls: "amount" }, d.v ? d.text : "–"),
-    h("span", { cls: "column" }, d.v && d.parts.filter((p) => p.v).map((p) => h("i", { style: `height:calc(var(--h) * ${(p.v / top).toFixed(4)});background:${p.color}` }))),
+    h("span", { cls: "column" }, d.v > 0 && d.parts.filter((p) => p.v).map((p) => h("i", { style: `height:calc(var(--h) * ${(p.v / top).toFixed(4)});background:${p.color}` }))),
     h("span", { cls: "day" }, d.label)));
-  return h("div", { cls: "days" }, goal && h("span", { cls: "goal-line", "aria-hidden": "true", style: `--at:${(goal / top).toFixed(4)}` }), buttons);
+  return h("div", { cls: "days", style: `--n:${days.length}` }, goal && h("span", { cls: "goal-line", "aria-hidden": "true", style: `--at:${(goal / top).toFixed(4)}` }), buttons);
+}
+
+/**
+ * Ein Monat. Jeder Lauf ist ein Punkt in der Farbe seiner Art, die Fläche wächst mit der Strecke; Geplantes ist nur umrandet.
+ * marks: Map Tag -> { km, kind, href, planned, text }
+ */
+export function calendar(first, length, marks, today) {
+  const most = Math.max(10, ...[...marks.values()].map((m) => m.km));
+  const lead = (first + 3) % 7; // 1.1.1970 war ein Donnerstag
+  return h("div", { cls: "calendar" },
+    ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((d) => h("span", { cls: "wd", "aria-hidden": "true" }, d)),
+    Array.from({ length }, (_, i) => {
+      const day = first + i, m = marks.get(day), place = i ? null : `grid-column:${lead + 1}`;
+      const date = h("span", { cls: day === today ? "date now" : "date" }, i + 1);
+      if (!m) return h("span", { cls: "cell", style: place }, date);
+      const size = `--d:${(1.5 + 0.95 * Math.sqrt(m.km / most)).toFixed(2)}rem`;
+      return h("a", { cls: `cell ${m.kind}${m.planned ? " planned" : ""}`, style: place, href: m.href, "aria-label": m.text }, date, h("b", { style: size }, Math.round(m.km)));
+    }));
+}
+
+/** Der Weg zum Ziel: Abschnitte nach Dauer, der Strich steht bei heute. */
+export function phases(parts, done) {
+  const total = parts.reduce((p, x) => p + x.days, 0) || 1;
+  return h("div", { cls: "phases", role: "img", "aria-label": `${parts.map((p) => `${p.name} ${p.days} Tage`).join(", ")}. Heute: Tag ${done} von ${total}` },
+    parts.map((p) => h("span", { style: `flex-grow:${p.days}` }, h("i", { cls: p.kind }), h("small", {}, p.name))),
+    h("b", { style: `left:${Math.min(100, (done / total) * 100).toFixed(1)}%` }));
 }
 
 /** Ablauf einer Einheit: Breite = Dauer, Höhe = Anstrengung. */

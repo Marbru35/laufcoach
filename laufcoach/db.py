@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS daily (date TEXT PRIMARY KEY, {", ".join(DAILY_COLUMN
 CREATE TABLE IF NOT EXISTS activities (id INTEGER PRIMARY KEY, {", ".join(ACTIVITY_COLUMNS)});
 CREATE INDEX IF NOT EXISTS activities_start ON activities(start);
 CREATE TABLE IF NOT EXISTS run_details (id INTEGER PRIMARY KEY, laps TEXT, stream TEXT);
+CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, effort INTEGER, text TEXT, shoe INTEGER);
+CREATE TABLE IF NOT EXISTS plans (date TEXT PRIMARY KEY, workout TEXT);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 """
 
@@ -77,6 +79,7 @@ class Database:
             for gone in set(old) - keep:
                 con.execute("DELETE FROM activities WHERE id = ?", (gone,))
                 con.execute("DELETE FROM run_details WHERE id = ?", (gone,))
+                con.execute("DELETE FROM notes WHERE id = ?", (gone,))
             for r in rows:
                 con.execute(
                     f"INSERT OR REPLACE INTO activities (id, {', '.join(ACTIVITY_COLUMNS)}) "
@@ -108,6 +111,21 @@ class Database:
         )
         return {r["id"]: {"laps": json.loads(r["laps"]), "stream": json.loads(r["stream"])} for r in rows}
 
+    # --- Eigene Angaben zu Läufen und was geplant war ---
+    def notes(self) -> dict[int, dict]:
+        return {r.pop("id"): r for r in self._query("SELECT * FROM notes")}
+
+    def save_note(self, run_id: int, effort: int | None, text: str, shoe: int | None):
+        with self._write_lock, self.connect() as con:
+            con.execute("INSERT OR REPLACE INTO notes VALUES (?, ?, ?, ?)", (run_id, effort, text, shoe))
+
+    def plans(self) -> dict[str, dict | None]:
+        return {r["date"]: json.loads(r["workout"]) for r in self._query("SELECT * FROM plans ORDER BY date")}
+
+    def save_plans(self, plans: dict[str, dict | None]):
+        with self._write_lock, self.connect() as con:
+            con.executemany("INSERT OR REPLACE INTO plans VALUES (?, ?)", [(d, json.dumps(w)) for d, w in plans.items()])
+
     # --- Sonstiges ---
     def get(self, key: str, default=None):
         rows = self._query("SELECT value FROM meta WHERE key = ?", (key,))
@@ -119,5 +137,5 @@ class Database:
 
     def clear(self):
         with self._write_lock, self.connect() as con:
-            for table in ("daily", "activities", "run_details", "meta"):
+            for table in ("daily", "activities", "run_details", "notes", "plans", "meta"):
                 con.execute(f"DELETE FROM {table}")

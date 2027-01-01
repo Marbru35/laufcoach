@@ -1,6 +1,6 @@
 """Auswertung der Läufe: Bestleistungen, Intervall-Erkennung, Puls-Tempo-Modell, HFmax."""
 
-from datetime import date
+from datetime import date, timedelta
 from statistics import fmean as mean, median, pstdev
 
 from . import physiology as phys
@@ -86,6 +86,26 @@ def best_efforts(stream: dict) -> list[dict]:
             "hr": mean(beats) if len(beats) > n / 2 else None,
         })
     return out
+
+
+BEST_METERS = (("1 km", 1000), ("5 km", 5000), ("10 km", 10000), ("Halbmarathon", 21097.5))
+
+
+def fastest(stream: dict, meters: float) -> float | None:
+    """Kürzeste Zeit in Sekunden für eine Strecke, irgendwo innerhalb des Laufs."""
+    cum = [0.0]
+    for x in stream["v"]:
+        cum.append(cum[-1] + x * DT)
+    best, j = None, 0
+    for i, begin in enumerate(cum):
+        while j < len(cum) and cum[j] - begin < meters:
+            j += 1
+        if j == len(cum):
+            break
+        last = (meters - (cum[j - 1] - begin)) / (cum[j] - cum[j - 1])
+        seconds = (j - 1 - i + last) * DT
+        best = seconds if best is None else min(best, seconds)
+    return best
 
 
 def peak_hr(stream: dict, seconds: int = 30) -> float | None:
@@ -202,7 +222,11 @@ def summarize_runs(activities: list[dict], details: dict[int, dict]) -> list[dic
         d = details.get(a["id"]) or {}
         stream = d.get("stream")
         run = {**a, "speed": a["distance"] / a["duration"], "reliable": has_reliable_speed(a),
-               "efforts": [], "steady": [], "peak": None, "intervals": None, "beats": []}
+               "efforts": [], "steady": [], "peak": None, "intervals": None, "beats": [], "fast": {}}
+        if run["reliable"]:
+            # Ohne Verlauf zählt nur ein Lauf, der genau so lang war
+            run["fast"] = {m: t for _, m in BEST_METERS if (
+                t := fastest(stream, m) if stream else a["duration"] * m / a["distance"] if m <= a["distance"] <= 1.03 * m else None)}
         if stream:
             run["beats"] = [h for h in stream["hr"] if h]
             run["peak"] = peak_hr(stream)
@@ -212,6 +236,32 @@ def summarize_runs(activities: list[dict], details: dict[int, dict]) -> list[dic
                 run["steady"] = steady_points(stream)
         runs.append(run)
     return runs
+
+
+def week_of(day: str) -> date:
+    d = date.fromisoformat(day[:10])
+    return d - timedelta(d.weekday())
+
+
+def bests(runs: list[dict]) -> dict:
+    """Schnellste Zeiten, längster Lauf, stärkste Woche. ``before``: der Wert, der vorher galt."""
+    times = []
+    for name, meters in BEST_METERS:
+        ranked = [(r["fast"][meters], r) for r in runs if r["fast"].get(meters)]
+        if ranked:
+            seconds, run = min(ranked, key=lambda x: x[0])
+            earlier = [t for t, r in ranked if r["start"] < run["start"]]
+            times.append({"name": name, "seconds": seconds, "id": run["id"], "date": run["start"][:10], "before": min(earlier, default=None)})
+    weeks: dict[date, float] = {}
+    for r in runs:
+        weeks[week_of(r["start"])] = weeks.get(week_of(r["start"]), 0) + r["distance"]
+    longest = max(runs, key=lambda r: r["distance"], default=None)
+    top = max(weeks, key=weeks.get, default=None)
+    return {
+        "times": times,
+        "longest": longest and {"meters": longest["distance"], "id": longest["id"], "date": longest["start"][:10]},
+        "week": top and {"meters": weeks[top], "date": top.isoformat()},
+    }
 
 
 def estimate_hr_max(runs, settings, profile, today: date) -> dict | None:

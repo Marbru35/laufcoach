@@ -1,6 +1,6 @@
 # Home-Assistant-Add-on. Bei jeder Änderung die Version erhöhen, sonst zeigt Home Assistant kein Update an.
 name: Laufcoach
-version: "1.6.0"
+version: "1.7.0"
 slug: laufcoach
 description: Garmin-Daten auswerten und Trainingsvorschläge bekommen
 url: https://github.com/Marbru35/laufcoach
