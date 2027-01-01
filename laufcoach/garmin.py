@@ -183,6 +183,8 @@ class Sync:
             data = self.source("Tageswerte", lambda: api.get_daily_summaries(a, b))
             for s in (data or {}).get("data") or []:
                 put(s.get("calendarDate"), parse_summary(s))
+        if not all(any(r.get(k) is not None for r in rows.values()) for k in ("steps", "rhr")):
+            self._single_days(since, today, put)
 
         self.progress("Schlaf", 0.15)
         nights = self.source("Schlaf", lambda: api.get_sleep_daily(since.isoformat(), today.isoformat())) or []
@@ -222,6 +224,33 @@ class Sync:
                 if w.get("weight"):
                     put(w.get("calendarDate"), {"weight": w["weight"] / 1000, "body_fat": w.get("bodyFat")})
         self.db.upsert_daily(rows)
+
+    def _single_days(self, since: date, today: date, put):
+        """Ersatz für den Sammelabruf: Bei manchen Konten ist er leer, ohne einen Fehler zu melden."""
+        known = self.db.daily((today - timedelta(config.DAILY_HISTORY_DAYS)).isoformat())
+        fill = self.db.get("single_days") != today.isoformat()  # Lücken höchstens einmal am Tag auffüllen
+        recent = (today - since).days + 1
+        # 42 Tage braucht die Tagesform für den Normalbereich beim Ruhepuls
+        few = sum(d["rhr"] is not None for d in known) < 14
+
+        def summary(day):
+            try:
+                return self.api.get_user_summary(day)
+            except GarminConnectAuthenticationError as e:  # meldet die Bibliothek auch bei gesperrten Tageswerten
+                raise ValueError(str(e)) from e
+
+        for i in range(42 if fill and few else min(42, recent)):
+            day = (today - timedelta(i)).isoformat()
+            data = self.source("Tageswerte", lambda: summary(day))
+            if data is None:
+                break
+            put(day, parse_summary(data))
+
+        start = today - timedelta(config.DAILY_HISTORY_DAYS) if fill and not any(d["steps"] for d in known) else since
+        for s in self.source("Schritte", lambda: self.api.get_daily_steps(start.isoformat(), today.isoformat())) or []:
+            put(s.get("calendarDate"), {"steps": s.get("totalSteps"), "step_goal": s.get("stepGoal")})
+        if not {"Tageswerte", "Schritte"} & set(self.failed):
+            self.db.set("single_days", today.isoformat())
 
     def _activities(self, since: date):
         self.progress("Aktivitäten", 0.35)

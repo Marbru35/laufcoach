@@ -195,6 +195,48 @@ def test_one_broken_source_does_not_stop_the_sync(tmp_path):
     assert db.daily()[-1]["rhr"] and db.activities()
 
 
+def without_bulk(api):
+    """Garmin-Konto, bei dem der Sammelabruf leer bleibt, ohne einen Fehler zu melden."""
+    every = {s["calendarDate"]: s for s in api.get_daily_summaries("2000-01-01", "2100-01-01")["data"]}
+    asked = []
+    api.get_daily_summaries = lambda a, b: {}
+    api.get_user_summary = lambda day: asked.append(day) or every[day]
+    api.get_daily_steps = lambda a, b: [{"calendarDate": d, "totalSteps": s["totalSteps"], "stepGoal": 8000} for d, s in every.items() if a <= d <= b]
+    return asked
+
+
+def test_steps_and_resting_pulse_arrive_when_the_bulk_request_is_empty(tmp_path):
+    api, db = DemoGarmin(TODAY), Database(tmp_path / "t.db")
+    full = api.get_daily_summaries
+    api.get_daily_summaries = lambda a, b: {}
+    api.get_user_summary = lambda day: {}
+    api.get_daily_steps = lambda a, b: []
+    Sync(api, db, pause=0).run(TODAY - timedelta(1))  # bisheriger Stand: nichts davon vorhanden
+    assert not any(d["steps"] or d["rhr"] for d in db.daily())
+    db.set("last_sync", (TODAY - timedelta(1)).isoformat())
+
+    api.get_daily_summaries = full
+    asked = without_bulk(api)
+    Sync(api, db, pause=0).run(TODAY)
+    assert sum(d["steps"] is not None for d in db.daily()) > 300
+    assert sum(d["rhr"] is not None for d in db.daily()) == 42 and db.daily()[-1]["step_goal"] == 8000
+    asked.clear()
+    db.set("last_sync", TODAY.isoformat())
+    Sync(api, db, pause=0).run(TODAY)
+    assert len(asked) <= 5  # danach nur noch die letzten Tage
+
+
+def test_locked_daily_values_do_not_log_out(tmp_path):
+    api, db = DemoGarmin(TODAY), Database(tmp_path / "t.db")
+    without_bulk(api)
+
+    def locked(day):
+        raise GarminConnectAuthenticationError("Authentication error")
+    api.get_user_summary = locked
+    Sync(api, db, pause=0).run(TODAY)
+    assert db.get("failed_sources") == ["Tageswerte"] and db.daily()[-1]["steps"]
+
+
 def test_second_sync_is_incremental_and_drops_deleted_activities(tmp_path):
     api, db = DemoGarmin(TODAY), Database(tmp_path / "t.db")
     Sync(api, db, pause=0).run(TODAY)

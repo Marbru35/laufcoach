@@ -132,7 +132,7 @@ function gauges(data, daily) {
 /** Eine Kachel für sieben Tage: großer Wert des gewählten Tags, daneben die Kennzahlen. */
 function weekTile({ title, days, goal, legend, read, label }) {
   const last = days.findLastIndex((d) => d.v);
-  if (last < 0) return null;
+  if (last < 0) return h("section", { cls: "pane glass stack" }, h("h2", {}, title), h("p", { cls: "muted" }, "Keine Werte von Garmin in den letzten 7 Tagen."));
   const head = h("div", { cls: "day-head" }), day = h("span", { cls: "muted small" });
   const show = (i) => { const r = read(days[i].row); day.textContent = label(days[i]); head.replaceChildren(h("p", { cls: "big num" }, r.value), facts(r.facts)); };
   show(last);
@@ -169,7 +169,7 @@ async function overview() {
       days: week((r) => ({ v: r.steps, text: num(r.steps), parts: [{ v: r.steps, color: !stepGoal || r.steps >= stepGoal ? "var(--body)" : "color-mix(in srgb, var(--body) 48%, #000)" }] })),
       read: (r) => ({ value: num(r.steps), facts: [stepGoal && ["Erreicht", `${num((r.steps / stepGoal) * 100)} %`], ["Schnitt", num(weekMean("steps", true))]] }),
       legend: stepGoal && swatches([["var(--body)", "Ziel erreicht"], [null, `Ziel ${num(stepGoal)}`]]) }),
-  ].filter(Boolean);
+  ];
 
   // --- Spuren ---
   const has = (k) => daily.some((d) => d[k] != null);
@@ -255,7 +255,7 @@ async function overview() {
 
   const latest = h("section", { cls: "pane glass" }, h("div", { cls: "bar" }, h("h2", {}, "Letzte Läufe"), h("a", { href: "#/laeufe", cls: "small standalone" }, "Alle")),
     runs.length ? runList(runs.slice(-6).reverse(), "runs short") : h("p", { cls: "muted" }, "Noch keine Läufe."));
-  main.replaceChildren(top, tiles.length ? h("div", { cls: tiles.length > 1 ? "split pair" : "" }, tiles) : "", state.table ? history : h("div", { cls: "split wide-left" }, history, latest));
+  main.replaceChildren(top, h("div", { cls: "split pair" }, tiles), state.table ? history : h("div", { cls: "split wide-left" }, history, latest));
 }
 
 // ------------------------------------------------------------ Coach
